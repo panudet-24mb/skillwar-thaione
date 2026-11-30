@@ -42,7 +42,8 @@ type Options struct {
 	FrameCache     time.Duration // reuse a frame this long before asking the camera again
 	CatalogCache   time.Duration // camera list refresh interval
 	StationCache   time.Duration // water levels refresh interval
-	FrameRetention time.Duration // delete frames older than this
+	FrameRetention time.Duration // delete frames older than this; also the stale-fallback window
+	FrameKeep      int           // frames kept per camera (newest first); 0 means no limit
 	PrivacyBlock   int           // 0 = keep original frames; 2 or more = mosaic block size in pixels
 	MaxConcurrent  int           // concurrent camera fetches
 	FrameURLPrefix string        // API path prefix that serves frame files
@@ -69,6 +70,9 @@ type Service struct {
 
 	keyLocksMu sync.Mutex
 	keyLocks   map[string]*sync.Mutex
+
+	warmMu sync.Mutex
+	warmer *Warmer
 }
 
 // New builds a service. cams maps a source name (e.g. "bmatraffic") to its client.
@@ -305,6 +309,9 @@ func (s *Service) Frame(ctx context.Context, key, caller string) (*model.Frame, 
 		return nil, fmt.Errorf("%w: no client for source %q", apperr.ErrNotFound, cam.Source)
 	}
 	audit := func(outcome, detail string) {
+		if caller == WarmerCaller && outcome != "error" {
+			return // background refreshes would drown the audit log
+		}
 		if err := s.store.Audit(store.AuditEntry{At: s.opt.Now().UTC(), Caller: caller, Camera: cam.Key, Action: "frame", Outcome: outcome, Detail: detail}); err != nil {
 			s.opt.Logger.Warn("audit write failed", "err", err)
 		}
@@ -319,7 +326,12 @@ func (s *Service) Frame(ctx context.Context, key, caller string) (*model.Frame, 
 		s.opt.Logger.Warn("read cached frames", "camera", cam.Key, "err", err)
 	}
 	now := s.opt.Now()
-	if haveLatest && now.Sub(latest.CapturedAt) < s.opt.FrameCache {
+	maxAge := s.opt.FrameCache
+	if caller == WarmerCaller {
+		// The warmer refreshes on its own schedule; the longer cache is for callers.
+		maxAge = s.warmMaxAge()
+	}
+	if haveLatest && now.Sub(latest.CapturedAt) < maxAge {
 		audit("cached", "")
 		return s.toFrame(cam, latest, 0, 0, true, false), nil
 	}
@@ -354,7 +366,7 @@ func (s *Service) Frame(ctx context.Context, key, caller string) (*model.Frame, 
 		audit("error", err.Error())
 		return nil, err
 	}
-	if err := s.store.Prune(cam.Source, cam.ID, s.opt.FrameRetention, captured); err != nil {
+	if err := s.store.Prune(cam.Source, cam.ID, s.opt.FrameRetention, s.opt.FrameKeep, captured); err != nil {
 		s.opt.Logger.Warn("prune old frames", "camera", cam.Key, "err", err)
 	}
 	audit("fetched", "")

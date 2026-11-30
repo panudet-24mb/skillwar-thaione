@@ -70,7 +70,7 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sources": stats, "unusable": unusable})
+	writeJSON(w, http.StatusOK, map[string]any{"sources": stats, "unusable": unusable, "warmer": s.svc.WarmStatus()})
 }
 
 func (s *Server) stationTable(w http.ResponseWriter, r *http.Request) {

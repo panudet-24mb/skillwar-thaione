@@ -19,14 +19,14 @@ func TestSaveLatestPrune(t *testing.T) {
 	if err != nil || !ok || latest.Path != newer || !latest.CapturedAt.Equal(base.Add(2*time.Hour)) {
 		t.Fatalf("latest = %+v ok=%v err=%v", latest, ok, err)
 	}
-	if err := s.Prune("bmatraffic", "603", time.Hour, base.Add(2*time.Hour)); err != nil {
+	if err := s.Prune("bmatraffic", "603", time.Hour, 0, base.Add(2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
 		t.Fatal("old frame should be pruned")
 	}
 	// The newest frame is kept even when it is past retention.
-	if err := s.Prune("bmatraffic", "603", time.Minute, base.Add(48*time.Hour)); err != nil {
+	if err := s.Prune("bmatraffic", "603", time.Minute, 0, base.Add(48*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(newer); err != nil {

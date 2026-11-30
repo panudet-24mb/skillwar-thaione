@@ -82,6 +82,8 @@ td.thumb { width: 184px; }
 .thumb-time { display: block; margin-top: 4px; font-size: 0.75rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .thumb-time.stale { color: var(--warn); }
 .empty { padding: 24px; text-align: center; color: var(--ink-2); }
+.warm-note { margin: -4px 0 12px; font-size: 0.88rem; color: var(--ink-2); }
+.warm { background: var(--ok-bg); color: var(--ok); margin-top: 4px; }
 
 dialog { border: 0; border-radius: var(--r-md); padding: 0; max-width: min(960px, 96vw); box-shadow: 0 30px 80px -20px oklch(20% 0.05 265 / 0.5); }
 dialog::backdrop { background: oklch(20% 0.04 265 / 0.55); }
@@ -121,8 +123,10 @@ dialog img { display: block; max-width: 100%; height: auto; border-radius: var(-
     <div class="toolbar">
       <label>แหล่ง<select id="cam-source"><option value="">ทุกแหล่ง</option></select></label>
       <label>ค้นชื่อจุดหรือรหัส<input id="cam-q" type="search" placeholder="เช่น สีลม, พระราม 9"></label>
+      <label style="grid-auto-flow:column;align-items:center;gap:8px;color:var(--ink)"><input id="cam-warm" type="checkbox">เฉพาะกล้องที่ดึงภาพรอไว้</label>
       <span class="count" id="cam-count" aria-live="polite"></span>
     </div>
+    <p class="warm-note" id="warm-note"></p>
     <div class="scroll">
       <table>
         <thead><tr>
@@ -173,7 +177,17 @@ const LEVEL_NAMES = { critical: "วิกฤต", warning: "เตือนภ�
 const fmtTime = (iso) => iso ? new Date(iso).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "-";
 const fmtNum = (n, d = 2) => (n === null || n === undefined) ? "-" : Number(n).toFixed(d);
 let apiKey = sessionStorage.getItem("cctvKey") || "";
-let cameras = [], stations = [];
+let cameras = [], stations = [], warmKeys = new Set();
+
+function renderWarm(w) {
+  warmKeys = new Set(w && w.enabled ? w.keys : []);
+  const note = $("warm-note");
+  if (!w || !w.enabled) { note.textContent = "ไม่ได้ดึงภาพรอไว้ ภาพจะดึงตอนเปิดดูหรือตอน AI เรียก"; return; }
+  const last = w.last_round_at
+    ? `รอบล่าสุด ${fmtTime(w.last_round_at)} สำเร็จ ${w.last_ok} ไม่สำเร็จ ${w.last_failed} ใช้ ${(w.last_round_ms / 1000).toFixed(1)} วินาที`
+    : "กำลังดึงรอบแรก";
+  note.textContent = `ดึงภาพรอไว้ ${w.keys.length} กล้อง ทุก ${w.interval_seconds} วินาที (${w.mode === "auto" ? "ระบบเลือกให้" : "กำหนดเอง"}) · ${last}`;
+}
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -233,8 +247,8 @@ function renderSources(data) {
 }
 
 function renderCameras() {
-  const src = $("cam-source").value, q = $("cam-q").value.trim().toLowerCase();
-  const rows = cameras.filter((c) => (!src || c.source === src) &&
+  const src = $("cam-source").value, q = $("cam-q").value.trim().toLowerCase(), onlyWarm = $("cam-warm").checked;
+  const rows = cameras.filter((c) => (!src || c.source === src) && (!onlyWarm || warmKeys.has(c.key)) &&
     (!q || [c.key, c.name_th, c.name_en, c.location, c.direction].join(" ").toLowerCase().includes(q)));
   $("cam-count").textContent = `${rows.length.toLocaleString("th-TH")} จาก ${cameras.length.toLocaleString("th-TH")} กล้อง`;
   const body = $("cam-body");
@@ -250,7 +264,8 @@ function renderCameras() {
     thumbObserver.observe(cell);
     return el("tr", {},
       cell,
-      el("td", {}, el("span", { class: "tag src-" + c.source, text: SOURCE_NAMES[c.source] || c.source })),
+      el("td", {}, el("span", { class: "tag src-" + c.source, text: SOURCE_NAMES[c.source] || c.source }),
+        ...(warmKeys.has(c.key) ? [el("br"), el("span", { class: "tag warm", text: "ดึงรอไว้" })] : [])),
       el("td", { class: "mono", text: c.id }),
       el("td", { text: c.name_th || c.name_en || "-" }),
       el("td", { text: c.direction || c.location || "-" }),
@@ -373,6 +388,7 @@ async function load() {
   try {
     const [src, cams, sts] = await Promise.all([api("/v1/sources"), api("/v1/cameras?limit=2000"), api("/v1/dashboard/stations")]);
     renderSources(src);
+    renderWarm(src.warmer);
     cameras = cams.cameras.map((c) => c.camera);
     stations = sts.stations;
     const select = $("cam-source");
@@ -395,7 +411,7 @@ $("keybar").addEventListener("submit", (e) => {
   $("keybar").classList.remove("show");
   load();
 });
-for (const id of ["cam-source", "cam-q"]) $(id).addEventListener("input", renderCameras);
+for (const id of ["cam-source", "cam-q", "cam-warm"]) $(id).addEventListener("input", renderCameras);
 for (const id of ["water-level", "water-q"]) $(id).addEventListener("input", renderStations);
 $("reload").addEventListener("click", load);
 load();

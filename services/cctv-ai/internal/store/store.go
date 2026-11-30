@@ -138,18 +138,21 @@ func (s *Store) frames(source, id string) ([]StoredFrame, error) {
 	return out, nil
 }
 
-// Prune deletes frames of one camera older than retention, keeping the newest one.
-func (s *Store) Prune(source, id string, retention time.Duration, now time.Time) error {
+// Prune keeps at most keep frames of one camera and deletes any older than
+// retention. The newest frame is always kept. keep <= 0 means no count limit.
+func (s *Store) Prune(source, id string, retention time.Duration, keep int, now time.Time) error {
 	frames, err := s.frames(source, id)
 	if err != nil {
 		return err
 	}
 	var errs []error
 	for i, f := range frames {
-		if i == len(frames)-1 {
+		newestFirst := len(frames) - 1 - i // 0 for the newest frame
+		if newestFirst == 0 {
 			break
 		}
-		if now.Sub(f.CapturedAt) > retention {
+		tooMany := keep > 0 && newestFirst >= keep
+		if tooMany || now.Sub(f.CapturedAt) > retention {
 			if err := os.Remove(f.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
 				errs = append(errs, err)
 			}

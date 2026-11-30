@@ -78,10 +78,12 @@ func build(log *slog.Logger) (*service.Service, *store.Store, error) {
 		return d
 	}
 	opt := service.Options{
-		FrameCache:     get("CCTV_FRAME_CACHE", 60*time.Second),
-		CatalogCache:   get("CCTV_CATALOG_CACHE", 6*time.Hour),
-		StationCache:   get("CCTV_STATION_CACHE", 5*time.Minute),
-		FrameRetention: get("CCTV_FRAME_RETENTION", 24*time.Hour),
+		// Longer than the warm interval, so a warmed frame is still fresh when the AI asks.
+		FrameCache:   get("CCTV_FRAME_CACHE", 90*time.Second),
+		CatalogCache: get("CCTV_CATALOG_CACHE", 6*time.Hour),
+		StationCache: get("CCTV_STATION_CACHE", 5*time.Minute),
+		// Frames are temporary: a few per camera, and none older than this.
+		FrameRetention: get("CCTV_FRAME_RETENTION", 30*time.Minute),
 		FrameURLPrefix: api.FramesPrefix,
 		Logger:         log,
 	}
@@ -89,6 +91,11 @@ func build(log *slog.Logger) (*service.Service, *store.Store, error) {
 	// iTIC streams take 10 to 30 seconds to give one frame.
 	iticTimeout := get("CCTV_ITIC_TIMEOUT", 45*time.Second)
 	var err error
+	opt.FrameKeep, err = envInt("CCTV_FRAME_KEEP", 3)
+	errs = append(errs, err)
+	if opt.FrameKeep < 1 {
+		errs = append(errs, fmt.Errorf("CCTV_FRAME_KEEP must be at least 1, got %d", opt.FrameKeep))
+	}
 	opt.PrivacyBlock, err = envInt("CCTV_PRIVACY_BLOCK", 0)
 	errs = append(errs, err)
 	opt.MaxConcurrent, err = envInt("CCTV_MAX_CONCURRENT", 4)
@@ -179,6 +186,9 @@ func run(ctx context.Context, log *slog.Logger, cmd string, args []string) error
 			return errors.New("CCTV_API_KEY must be set when listening beyond localhost")
 		}
 		srv := &http.Server{Addr: *addr, Handler: api.New(svc, st.FramesRoot(), key, log), ReadHeaderTimeout: 10 * time.Second}
+		if err := startWarmer(ctx, svc, log); err != nil {
+			return err
+		}
 		go func() {
 			<-ctx.Done()
 			shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -322,4 +332,46 @@ func run(ctx context.Context, log *slog.Logger, cmd string, args []string) error
 		usage()
 		return fmt.Errorf("unknown command %q", cmd)
 	}
+}
+
+// startWarmer keeps a set of cameras fresh in the background while serving.
+// CCTV_WARM_CAMERAS: "auto" (default), "off", or a comma list of keys or ids.
+func startWarmer(ctx context.Context, svc *service.Service, log *slog.Logger) error {
+	setting := strings.TrimSpace(env("CCTV_WARM_CAMERAS", "auto"))
+	if strings.EqualFold(setting, "off") {
+		log.Info("warmer off")
+		return nil
+	}
+	interval, err := envDuration("CCTV_WARM_INTERVAL", 50*time.Second)
+	if err != nil {
+		return err
+	}
+	if interval < 10*time.Second {
+		return fmt.Errorf("CCTV_WARM_INTERVAL must be at least 10s, got %s", interval)
+	}
+	count, err := envInt("CCTV_WARM_COUNT", 20)
+	if err != nil {
+		return err
+	}
+	if count < 1 || count > 60 {
+		return fmt.Errorf("CCTV_WARM_COUNT must be between 1 and 60, got %d", count)
+	}
+	var keys []string
+	mode := "auto"
+	if strings.EqualFold(setting, "auto") {
+		keys, err = svc.AutoWarmList(ctx, count)
+	} else {
+		mode = "list"
+		var unknown []string
+		keys, unknown, err = svc.ResolveWarmList(ctx, strings.Split(setting, ","))
+		if len(unknown) > 0 {
+			log.Warn("warm cameras not in the catalog", "unknown", strings.Join(unknown, ","))
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("warm list: %w", err)
+	}
+	log.Info("warmer on", "mode", mode, "cameras", len(keys), "interval", interval.String())
+	go service.NewWarmer(svc, keys, interval, mode).Run(ctx)
+	return nil
 }
