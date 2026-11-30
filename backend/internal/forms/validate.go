@@ -40,7 +40,7 @@ func Clean(t model.FormTemplate, data model.FormData) model.FormData {
 	return out
 }
 
-// Prefill fills empty name and phone fields from the user's profile (FR5.3).
+// Prefill fills empty name, phone and national ID fields from the user's profile (FR5.3).
 func Prefill(t model.FormTemplate, data model.FormData, user *model.User) model.FormData {
 	if user == nil {
 		return data
@@ -55,7 +55,14 @@ func Prefill(t model.FormTemplate, data model.FormData, user *model.User) model.
 				data[f.Key] = user.Name
 			}
 		case "phone":
-			data[f.Key] = user.Phone
+			if user.Phone != "" {
+				data[f.Key] = user.Phone
+			}
+		case "national_id":
+			// Decrypted from the ID card sign-in (internal/auth/nationalid.go).
+			if user.NationalID != "" {
+				data[f.Key] = user.NationalID
+			}
 		}
 	}
 	return data

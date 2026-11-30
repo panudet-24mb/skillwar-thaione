@@ -18,6 +18,8 @@ import (
 type Store interface {
 	Ping(ctx context.Context) error
 	LoginUser(ctx context.Context, phone, name string) (model.User, error)
+	LoginByNationalID(ctx context.Context, lookup, sealed, name, nameEn string) (model.User, bool, error)
+	FindByNationalID(ctx context.Context, lookup string) (model.User, error)
 	GetUser(ctx context.Context, id int64) (model.User, error)
 	SaveChatMessage(ctx context.Context, userID int64, sessionID string, msg model.ChatMessage) error
 	ChatHistory(ctx context.Context, userID int64, sessionID string, limit int) ([]model.ChatMessage, error)
@@ -52,12 +54,15 @@ type HealthChecker interface {
 
 // Deps are the server's collaborators.
 type Deps struct {
-	Store      Store
-	Assistant  Assistant
-	AIHealth   HealthChecker
-	CCTV       CCTVService  // optional: frames, subscriptions and the cctv_ai health check
-	Alerts     AlertService // optional: alert watcher
-	Tokens     *auth.Issuer
+	Store     Store
+	Assistant Assistant
+	AIHealth  HealthChecker
+	CCTV      CCTVService  // optional: frames, subscriptions and the cctv_ai health check
+	Alerts    AlertService // optional: alert watcher
+	Tokens    *auth.Issuer
+	// CardReader and IDVault enable POST /auth/id-card; nil disables it.
+	CardReader CardReader
+	IDVault    *auth.IDVault
 	CCTVAPIKey string
 	WebOrigins []string
 	Log        *slog.Logger
@@ -86,6 +91,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	const p = "/api/v1"
 	mux.HandleFunc("GET "+p+"/health", s.handleHealth)
 	mux.HandleFunc("POST "+p+"/auth/login", s.handleLogin)
+	mux.HandleFunc("POST "+p+"/auth/id-card", s.handleIDCardScan)
+	mux.HandleFunc("POST "+p+"/auth/id-card/confirm", s.handleIDCardConfirm)
 	mux.HandleFunc("GET "+p+"/me", s.withUser(s.handleMe))
 	mux.HandleFunc("POST "+p+"/chat", s.handleChat)
 	mux.HandleFunc("GET "+p+"/chat/history", s.withUser(s.handleChatHistory))
@@ -169,6 +176,7 @@ func (s *Server) optionalUser(r *http.Request, allowQuery bool) (*model.User, er
 	if err != nil {
 		return nil, errUnauthorized
 	}
+	s.revealNationalID(&u)
 	return &u, nil
 }
 

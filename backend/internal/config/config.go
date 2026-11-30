@@ -26,6 +26,11 @@ type Config struct {
 	CCTVAIKey   string
 	// AlertInterval is how often the alert watcher runs; 0 turns it off.
 	AlertInterval time.Duration
+	// OCRURL is the card OCR service (ocr/, OpenThai2.2) used for ID card sign-in.
+	OCRURL string
+	// NationalIDSecret keys the HMAC lookup and AES-GCM copy of national IDs.
+	// Falls back to JWT_SECRET when unset; set it so rotating JWT_SECRET does not lock users out.
+	NationalIDSecret string
 }
 
 const defaultAlertInterval = 3 * time.Minute
@@ -45,7 +50,9 @@ func Load() (Config, error) {
 		WebOrigins:  splitList(getenv("WEB_ORIGIN", "http://localhost:3000")),
 		CCTVAIURL:   strings.TrimRight(getenv("CCTV_AI_URL", "http://127.0.0.1:8090"), "/"),
 		CCTVAIKey:   os.Getenv("CCTV_AI_KEY"),
+		OCRURL:      strings.TrimRight(getenv("OCR_URL", "http://127.0.0.1:8091"), "/"),
 	}
+	c.NationalIDSecret = getenv("NATIONAL_ID_SECRET", c.JWTSecret)
 	interval, err := parseInterval(os.Getenv("ALERT_INTERVAL"))
 	if err != nil {
 		return c, err

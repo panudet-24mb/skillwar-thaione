@@ -17,6 +17,7 @@
 | `mockup/assets/` | ภาพประกอบที่สร้างด้วย ChatGPT (GPT Image) ดู `CREDITS.md` |
 | `research/thaione/` | แผนภาพใหญ่ (`PLAN.md`) และข้อเท็จจริงพร้อมแหล่งอ้างอิง (`facts.md`) |
 | `research/onegov/` | research บริการภาครัฐไทย แยกตามหมวด และชุดข้อมูลคู่มือสำหรับประชาชน (ก.พ.ร., data.go.th) |
+| `research/forms/` | แบบฟอร์มราชการที่จะให้ AI ช่วยกรอก: เงื่อนไข ช่องทางยื่น และสิ่งที่ยังต้องหา |
 | `design-system.md` | ระบบดีไซน์ "Bright Civic" ของ ThaiOne (สี ฟอนต์ components motion 3D มาสคอต และ `tokens.css`/Tailwind) สำหรับนำไปใช้กับโปรเจกต์อื่น |
 | `design.md` | playbook อ้างอิงแนวทาง landing page |
 | `.kiro/`, `aidlc/`, `AGENTS.md` | การตั้งค่า Kiro และ AI-DLC |

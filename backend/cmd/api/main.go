@@ -88,6 +88,13 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Lo
 	if cfg.AlertInterval > 0 {
 		watcher.Start(ctx, cfg.AlertInterval)
 	}
+	vault, err := auth.NewIDVault(cfg.NationalIDSecret)
+	if err != nil {
+		return err
+	}
+	if os.Getenv("NATIONAL_ID_SECRET") == "" {
+		log.Warn("NATIONAL_ID_SECRET not set; using JWT_SECRET for national ID keys")
+	}
 	handler := api.New(api.Deps{
 		Store:      st,
 		Assistant:  ai.NewAssistant(llm, st, log).WithCCTV(cctv, vision),
@@ -95,6 +102,8 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Lo
 		CCTV:       cctv,
 		Alerts:     watcher,
 		Tokens:     auth.NewIssuer(cfg.JWTSecret),
+		CardReader: api.HTTPCardReader{URL: cfg.OCRURL},
+		IDVault:    vault,
 		CCTVAPIKey: cfg.CCTVAPIKey,
 		WebOrigins: cfg.WebOrigins,
 		Log:        log,

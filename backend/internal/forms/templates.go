@@ -59,7 +59,9 @@ func generalPetition() model.FormTemplate {
 
 // profileKeys maps form keys to the user profile attribute that fills them (FR5.3).
 var profileKeys = map[string]string{
-	"grantor_name":   "name",
-	"applicant_name": "name",
-	"phone":          "phone",
+	"grantor_name":    "name",
+	"applicant_name":  "name",
+	"phone":           "phone",
+	"grantor_id_card": "national_id",
+	"id_card":         "national_id",
 }

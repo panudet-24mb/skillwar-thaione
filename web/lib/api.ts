@@ -73,11 +73,26 @@ export interface User {
   id: number | string;
   phone: string;
   name: string;
+  name_en?: string;
   role: Role;
+  /** Last digits only, e.g. x-xxxx-xxxxx-56-3; the full number never reaches the browser. */
+  national_id_masked?: string;
 }
 export interface LoginResponse {
   token: string;
   user: User;
+}
+export interface IdCardLoginResponse extends LoginResponse {
+  /** true when this confirmation registered a new account. */
+  created: boolean;
+}
+/** What was read from the card, for the person to check before signing in. */
+export interface IdCardScan {
+  /** Sealed by the server; send it back to confirm (valid 5 minutes). */
+  scan_token: string;
+  /** true when an account already exists for this card. */
+  existing: boolean;
+  card: { card_no: string; full_name: string; full_name_en: string };
 }
 
 export interface FormField {
@@ -231,6 +246,26 @@ export function createApiClient(options: ApiClientOptions = {}) {
     login: (phone: string, name?: string) =>
       json<LoginResponse>("/auth/login", { method: "POST", body: name ? { phone, name } : { phone } }),
     me: () => json<User>("/me"),
+
+    /** POST /auth/id-card/confirm: the person confirmed the card is theirs; registers or signs in. */
+    confirmIdCard: (scanToken: string) =>
+      json<IdCardLoginResponse>("/auth/id-card/confirm", { method: "POST", body: { scan_token: scanToken } }),
+
+    /** POST /auth/id-card: read 1 to 3 photos of the same ID card. Does not sign in. */
+    async scanIdCard(images: Blob[], signal?: AbortSignal): Promise<IdCardScan> {
+      const form = new FormData();
+      images.forEach((img, i) => form.append("file", img, `card-${i + 1}.jpg`));
+      const headers: Record<string, string> = { Accept: "application/json" };
+      let res: Response;
+      try {
+        res = await doFetch(`${baseUrl}/auth/id-card`, { method: "POST", headers, body: form, signal });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") throw err;
+        throw networkError(err);
+      }
+      if (!res.ok) throw await toApiError(res);
+      return (await res.json()) as IdCardScan;
+    },
 
     /** POST /chat and stream the SSE events back through onEvent. */
     async chat(

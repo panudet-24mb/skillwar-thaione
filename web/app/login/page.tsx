@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
-import { api, errorMessage, saveSession } from "@/lib/api";
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { IdCardConfirmDialog } from "@/components/IdCardConfirmDialog";
+import { IdCardScanner, type CardImages } from "@/components/IdCardScanner";
+import { api, errorMessage, saveSession, type IdCardLoginResponse, type IdCardScan } from "@/lib/api";
 
 const PHONE_RE = /^0[689]\d{8}$/;
 
@@ -11,11 +13,10 @@ function safeNext(next: string | null): string {
   return next && next.startsWith("/") && !next.startsWith("//") ? next : "/requests";
 }
 
-function LoginForm() {
+/** Staff accounts are phone-based (STAFF_PHONES); citizens sign in with their ID card. */
+function StaffLogin({ next }: { next: string | null }) {
   const router = useRouter();
-  const params = useSearchParams();
   const [phone, setPhone] = useState("");
-  const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -29,9 +30,9 @@ function LoginForm() {
     setBusy(true);
     setError(null);
     try {
-      const session = await api.login(p, name.trim() || undefined);
+      const session = await api.login(p);
       saveSession(session);
-      router.push(session.user.role === "staff" && !params.get("next") ? "/admin" : safeNext(params.get("next")));
+      router.push(session.user.role === "staff" && !next ? "/admin" : safeNext(next));
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -39,38 +40,68 @@ function LoginForm() {
   };
 
   return (
-    <form className="panel" onSubmit={onSubmit} noValidate style={{ maxWidth: "30rem", margin: "var(--space-lg) auto 0" }}>
-      <div className="field">
-        <label htmlFor="phone">เบอร์มือถือ</label>
-        <input
-          id="phone"
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel"
-          placeholder="08xxxxxxxx"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          aria-describedby="phone-note"
-          required
-          data-testid="login-phone-input"
-        />
-        <small id="phone-note">ใช้เบอร์ที่ติดต่อได้ เจ้าหน้าที่จะใช้ติดต่อกลับเรื่องคำขอ</small>
-      </div>
-      <div className="field">
-        <label htmlFor="name">ชื่อ-นามสกุล (ไม่บังคับ)</label>
-        <input id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} data-testid="login-name-input" />
-        <small>ใช้เติมในแบบฟอร์มให้อัตโนมัติ</small>
-      </div>
-      {error && <p className="err-box" role="alert">{error}</p>}
-      <div className="acts">
-        <button type="submit" className="btn" disabled={busy} data-testid="login-submit-button">
-          {busy ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ"}
-        </button>
-      </div>
-      <p className="muted" style={{ marginTop: "var(--space-sm)" }} role="note">
-        ระบบสาธิต: เข้าสู่ระบบด้วยเบอร์โทรอย่างเดียว ยังไม่มี OTP ใครรู้เบอร์ก็เข้าบัญชีนั้นได้ อย่ากรอกข้อมูลจริงที่เป็นความลับ
+    <details style={{ maxWidth: "30rem", margin: "var(--space-xl) auto 0" }}>
+      <summary className="muted" style={{ cursor: "pointer", minHeight: "44px" }}>สำหรับเจ้าหน้าที่</summary>
+      <form className="panel" onSubmit={onSubmit} noValidate style={{ marginTop: "var(--space-sm)" }}>
+        <div className="field">
+          <label htmlFor="phone">เบอร์มือถือเจ้าหน้าที่</label>
+          <input id="phone" type="tel" inputMode="numeric" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} data-testid="login-phone-input" />
+        </div>
+        {error && <p className="err-box" role="alert">{error}</p>}
+        <div className="acts">
+          <button type="submit" className="btn" disabled={busy} data-testid="login-submit-button">
+            {busy ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบเจ้าหน้าที่"}
+          </button>
+        </div>
+      </form>
+    </details>
+  );
+}
+
+function LoginScreen() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const next = params.get("next");
+  const [scan, setScan] = useState<IdCardScan | null>(null);
+  const [images, setImages] = useState<CardImages | null>(null);
+  // Changing the key remounts the scanner, which starts a fresh scan.
+  const [attempt, setAttempt] = useState(0);
+
+  const onScanned = useCallback((s: IdCardScan, imgs: CardImages) => {
+    setScan(s);
+    setImages(imgs);
+  }, []);
+  const reset = useCallback(() => {
+    setScan(null);
+    setImages(null);
+    setAttempt((n) => n + 1);
+  }, []);
+  const onConfirmed = useCallback(
+    (session: IdCardLoginResponse) => {
+      saveSession(session);
+      // Next.js keeps this page's state when it navigates away (Cache Components), so clear the
+      // scan now; otherwise the old card and "กำลังยืนยัน…" come back on the next visit.
+      reset();
+      router.push(safeNext(next));
+    },
+    [router, next, reset],
+  );
+  // Leaving the page (navigation or hidden by Next.js) drops any scan not yet confirmed.
+  useEffect(() => reset, [reset]);
+
+  return (
+    <>
+      <IdCardScanner key={attempt} onScanned={onScanned} />
+      {scan && <IdCardConfirmDialog scan={scan} images={images} onConfirmed={onConfirmed} onRescan={reset} />}
+      <p className="muted" style={{ maxWidth: "40rem", margin: "var(--space-sm) auto 0", textAlign: "center" }} role="note">
+        ครั้งแรกที่สแกน ระบบจะลงทะเบียนให้เอง ครั้งต่อไปสแกนบัตรใบเดิมเพื่อเข้าสู่ระบบ
+        ระบบเก็บเลขบัตรแบบเข้ารหัส และใช้เติมเลขบัตรในแบบฟอร์มให้คุณเท่านั้น ไม่เก็บภาพบัตร
       </p>
-    </form>
+      <p className="muted" style={{ maxWidth: "40rem", margin: "var(--space-2xs) auto 0", textAlign: "center" }}>
+        ระบบสาธิต: การสแกนบัตรไม่ได้พิสูจน์ว่าบัตรเป็นของจริง ใครถือบัตรหรือภาพบัตรของคุณก็เข้าบัญชีได้
+      </p>
+      <StaffLogin next={next} />
+    </>
   );
 }
 
@@ -78,11 +109,11 @@ export default function LoginPage() {
   return (
     <div className="wrap page">
       <div className="center">
-        <h1>เข้าสู่ระบบ</h1>
-        <p className="sub">เข้าสู่ระบบเพื่อยื่นเรื่องและติดตามคำขอของคุณ</p>
+        <h1>เข้าสู่ระบบด้วยบัตรประชาชน</h1>
+        <p className="sub">ไม่ต้องกรอกข้อมูล แค่ถือบัตรประชาชนด้านหน้าให้กล้องเห็น</p>
       </div>
       <Suspense fallback={null}>
-        <LoginForm />
+        <LoginScreen />
       </Suspense>
     </div>
   );

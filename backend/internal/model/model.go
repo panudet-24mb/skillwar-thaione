@@ -19,11 +19,18 @@ var ErrNotFound = errors.New("not found")
 
 // User is a citizen or staff account (FR2).
 type User struct {
-	ID        int64     `json:"id"`
-	Phone     string    `json:"phone"`
-	Name      string    `json:"name"`
-	Role      string    `json:"role"`
-	CreatedAt time.Time `json:"-"`
+	ID     int64  `json:"id"`
+	Phone  string `json:"phone"`
+	Name   string `json:"name"`
+	NameEn string `json:"name_en,omitempty"`
+	Role   string `json:"role"`
+	// NationalIDMasked is shown to the user (x-xxxx-xxxxx-12-3).
+	NationalIDMasked string `json:"national_id_masked,omitempty"`
+	// NationalIDSealed is the AES-GCM copy from the database; NationalID is it decrypted
+	// for filling forms. Neither is ever sent in JSON.
+	NationalIDSealed string    `json:"-"`
+	NationalID       string    `json:"-"`
+	CreatedAt        time.Time `json:"-"`
 }
 
 // IsStaff reports whether the user may call the admin endpoints.
