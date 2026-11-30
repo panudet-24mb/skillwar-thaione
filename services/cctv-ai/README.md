@@ -87,11 +87,26 @@ LLM_BASE_URL=http://127.0.0.1:11434/v1 LLM_MODEL=<model tag> python3 examples/qw
 - ถ้า core กับ cctv-ai อยู่คนละเครื่อง ให้รัน `CCTV_API_KEY=<key> ./bin/cctv-ai serve -addr 0.0.0.0:8090` แล้วฝั่ง core ส่ง `Authorization: Bearer <key>`
 - ลองเรียก tool ด้วยมือได้: `./bin/cctv-ai tools` และ `./bin/cctv-ai call search_cameras '{"q":"สีลม"}'`
 
+## แผนที่ 3 มิติ
+
+เปิด `http://127.0.0.1:8090/map` เป็นแผนที่ประเทศไทยด้วย Three.js แบ่งตามจังหวัด
+- จังหวัดยิ่งสูง ยิ่งมีกล้องและสถานีวัดน้ำมาก (ใช้ log scale เพราะกรุงเทพฯ มีข้อมูลมากกว่าจังหวัดอื่นมาก)
+- แท่งสีฟ้าคือกล้อง กทม. แท่งสีม่วงคือกล้อง iTIC วงแหวนคือสถานีวัดน้ำตามสีระดับ สถานีที่ถึงระดับเตือนภัยหรือวิกฤตจะเต้นเป็นจังหวะ
+- กดที่กล้องเพื่อดูภาพล่าสุดและสถานีวัดน้ำในรัศมี 2 กม. กดที่สถานีเพื่อดูระดับน้ำ
+- หัวข้อด้านบนคำนวณจากข้อมูลจริงทุกครั้งที่เปิด
+
+ทุกอย่างฝังอยู่ใน binary (`internal/api/static/`):
+- `provinces.json` ขอบเขต 77 จังหวัด จาก geoBoundaries gbOpen THA ADM1 (© OpenStreetMap contributors, ODbL 1.0) ลดจุดด้วย `scripts/build_provinces.py`
+- `vendor/` Three.js 0.187.0 (MIT, ดู `vendor/THREE-LICENSE`)
+
+ต้องต่ออินเทอร์เน็ตแค่สำหรับฟอนต์ ถ้าไม่มี หน้ายังทำงานด้วยฟอนต์ของระบบ
+
 ## API
 
 | Method และ path | ใช้ทำอะไร |
 |---|---|
 | `GET /` | หน้าแดชบอร์ด |
+| `GET /map` | แผนที่ประเทศไทย 3 มิติ |
 | `GET /v1/sources` | สถิติของแต่ละแหล่งข้อมูล และรายชื่อแหล่งที่ตรวจแล้วแต่ใช้ไม่ได้ |
 | `GET /v1/dashboard/stations` | ทุกสถานีวัดน้ำพร้อม `flood_level` เรียงจากวิกฤตลงมา |
 | `GET /v1/tools` | tool ในรูปแบบ OpenAI และ system prompt สำหรับ AI core |
