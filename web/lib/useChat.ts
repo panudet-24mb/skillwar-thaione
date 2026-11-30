@@ -32,6 +32,8 @@ export interface ChatMessage {
 }
 
 const SESSION_KEY = "thaione.chat.session";
+/** Longer than a StrictMode remount, shorter than any real navigation away and back. */
+const RETURN_MS = 300;
 const PENDING_DRAFT_KEY = "thaione.chat.pendingDraft";
 
 let seq = 0;
@@ -102,17 +104,26 @@ export function useChat(options: UseChatOptions = {}) {
   // The open conversation, for the chat history list (the ref is what requests use).
   const [currentSession, setCurrentSession] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const hiddenAt = useRef<number | null>(null);
   const optsRef = useRef(options);
   useEffect(() => {
     optsRef.current = options;
   });
 
-  // restore the session id, earlier history (FR3.6) and a draft kept across login
+  // Every visit starts a new conversation; earlier ones are opened from the chat history
+  // (open below). The one exception is a draft kept across the login redirect: that visit
+  // continues the conversation the draft came from, so the user can confirm it.
   useEffect(() => {
     let cancelled = false;
-    const sid = localStorage.getItem(SESSION_KEY);
-    sessionRef.current = sid;
+    // Next.js (Cache Components) keeps this page's state while it is hidden and re-runs this
+    // effect when the user comes back, so a return visit must drop the old messages too.
+    // React dev StrictMode also re-runs it, but right away; a real return comes later.
+    const returning = hiddenAt.current !== null && Date.now() - hiddenAt.current > RETURN_MS;
+    if (returning) abortRef.current?.abort();
     const pending = takePendingDraft();
+    const sid = pending ? localStorage.getItem(SESSION_KEY) : null;
+    if (!pending) localStorage.removeItem(SESSION_KEY);
+    sessionRef.current = sid;
     (async () => {
       let restored: ChatMessage[] = [];
       if (sid && getToken()) {
@@ -124,14 +135,21 @@ export function useChat(options: UseChatOptions = {}) {
         }
       }
       if (pending) restored.push(botMessage("นี่คือร่างแบบฟอร์มที่ค้างไว้ ตรวจข้อมูลแล้วกดยืนยันได้เลยค่ะ", { drafts: [pending] }));
-      if (!cancelled) setCurrentSession(sid);
-      if (!cancelled && restored.length) setMessages((cur) => [...restored, ...cur]);
+      if (cancelled) return;
+      setCurrentSession(sid);
+      if (returning) {
+        setBusy(false);
+        setMessages(restored);
+      } else if (restored.length) {
+        setMessages((cur) => [...restored, ...cur]);
+      }
     })();
     return () => {
       // Only stop the history restore here. React dev StrictMode runs this
       // cleanup right after mount, so aborting the in-flight chat stream here
       // killed the first question sent from ?q= and left the reply stuck.
       cancelled = true;
+      hiddenAt.current = Date.now();
     };
   }, []);
 
