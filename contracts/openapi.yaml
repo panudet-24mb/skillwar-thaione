@@ -16,6 +16,7 @@ tags:
   - name: auth
   - name: chat
   - name: cctv
+  - name: alerts
   - name: forms
   - name: requests
   - name: admin
@@ -92,6 +93,7 @@ components:
           properties:
             db: { type: string, example: ok, description: '"ok" หรือ "error: ..."' }
             ai: { type: string, example: ok, description: '"ok" หรือ "error: ..."' }
+            cctv_ai: { type: string, example: ok, description: '"ok", "disabled" หรือ "error: ..." รายงานอย่างเดียว ไม่ทำให้ status เป็น degraded (แชทใช้ observation ใน DB แทนได้)' }
     ChatRequest:
       type: object
       required: [message]
@@ -150,10 +152,85 @@ components:
       allOf:
         - $ref: '#/components/schemas/CCTVObservationInput'
         - type: object
-          required: [id, received_at, events]
+          required: [id, received_at, events, source]
           properties:
             id: { type: integer }
             received_at: { type: string, format: date-time }
+            source: { type: string, enum: [ingest, vision], description: '`ingest` = ทีม CCTV ส่งมา, `vision` = core วิเคราะห์ภาพสดจาก cctv-ai เอง (camera_id เป็น key ของ cctv-ai เช่น bmatraffic:1787)' }
+    TraceEvent:
+      type: object
+      description: data ของ SSE event `trace` แสดงขั้น orchestration classify, retrieve, generate
+      required: [step, status, detail]
+      properties:
+        step: { type: string, enum: [classify, retrieve, generate] }
+        status: { type: string, enum: [start, done, error] }
+        detail: { type: string, example: "intents=traffic place=อโศก (keyword)" }
+        ms: { type: integer, description: เวลาที่ใช้ (มีเมื่อ status เป็น done หรือ error) }
+        data: { type: object, additionalProperties: true, description: 'ข้อมูลเสริม เช่น classify `{intents, place, method, model_ms}`, retrieve `{source, camera, assessment, count}`, generate `{first_token_ms, tool_calls, chars}`' }
+    CameraAssessment:
+      type: object
+      description: ผลวิเคราะห์ภาพกล้องโดย qwen3.5 (vision)
+      required: [congestion_level, vehicle_estimate, standing_water, summary]
+      properties:
+        congestion_level: { type: string, enum: [low, medium, high, severe] }
+        vehicle_estimate: { type: integer, minimum: 0 }
+        standing_water: { type: boolean }
+        summary: { type: string, example: การจราจรติดขัดหนักมาก รถเคลื่อนตัวช้า }
+    LiveCamera:
+      type: object
+      required: [key, name_th, location, lat, lng, frame_url, captured_at, stale, assessment]
+      properties:
+        key: { type: string, example: "bmatraffic:1787" }
+        name_th: { type: string, example: TF-RW-03 อโศก-เพชร }
+        location: { type: string, example: อโศก-เพชร }
+        lat: { type: number }
+        lng: { type: number }
+        frame_url: { type: string, example: "/api/v1/cctv/frames/bmatraffic:1787", description: path บน core API (ต่อท้าย origin ของ API) }
+        captured_at: { type: [string, 'null'], format: date-time }
+        stale: { type: boolean }
+        assessment: { oneOf: [{ $ref: '#/components/schemas/CameraAssessment' }, { type: 'null' }], description: null เมื่อวิเคราะห์ภาพไม่สำเร็จ }
+    FloodStation:
+      type: object
+      required: [code, name_th, flood_level, level_m, warning_m, critical_m, measured_at]
+      properties:
+        code: { type: string, example: WL.SSB.03 }
+        name_th: { type: string, example: จุดวัดคลองแสนแสบ ช่วงอโศก }
+        flood_level: { type: string, enum: [normal, warning, critical, unknown] }
+        level_m: { type: [number, 'null'] }
+        warning_m: { type: [number, 'null'] }
+        critical_m: { type: [number, 'null'] }
+        measured_at: { type: string, format: date-time }
+    Alert:
+      type: object
+      required: [id, kind, place, level, message, camera_key, frame_url, observed_at, created_at, read, public]
+      properties:
+        id: { type: integer }
+        kind: { type: string, enum: [traffic, flood] }
+        place: { type: string, example: อโศก }
+        level: { type: string, description: 'traffic: high หรือ severe, flood: warning หรือ critical' }
+        message: { type: string, example: "ตอนนี้อโศกรถติดนะ (กล้อง TF-RW-03 อโศก-เพชร 13:05)" }
+        camera_key: { type: string, description: ว่างสำหรับแจ้งเตือนน้ำ }
+        frame_url: { type: string, description: ว่างเมื่อไม่มีกล้อง }
+        observed_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        read: { type: boolean, description: อ่านแล้ว (แจ้งเตือนสาธารณะเป็น false เสมอ) }
+        public: { type: boolean, description: แจ้งเตือนสาธารณะ (เช่น ระดับน้ำ) ทุกคนเห็น }
+    AlertSubscription:
+      type: object
+      required: [id, place, camera_key, created_at]
+      properties:
+        id: { type: integer }
+        place: { type: string, example: อโศก }
+        camera_key: { type: string, example: "bmatraffic:1787", description: กล้องที่ระบบเลือกให้จากชื่อสถานที่ }
+        created_at: { type: string, format: date-time }
+    AlertRunResult:
+      type: object
+      required: [checked_cameras, checked_stations, created, errors]
+      properties:
+        checked_cameras: { type: integer }
+        checked_stations: { type: integer }
+        created: { type: array, items: { $ref: '#/components/schemas/Alert' } }
+        errors: { type: array, items: { type: string } }
     FormField:
       type: object
       required: [key, label, type, required]
@@ -255,7 +332,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
-              example: { status: ok, checks: { db: ok, ai: ok } }
+              example: { status: ok, checks: { db: ok, ai: ok, cctv_ai: ok } }
         '503':
           description: บางส่วนไม่พร้อม
           content:
@@ -294,12 +371,17 @@ paths:
       tags: [chat]
       summary: ถามผู้ช่วย AI (streaming SSE) auth ไม่บังคับ บันทึกประวัติเฉพาะผู้ที่เข้าสู่ระบบ
       description: |
+        ผู้ช่วยทำงาน 3 ขั้น (orchestration): classify (จำแนกเจตนาและสถานที่ ด้วย keyword หรือโมเดล) แล้ว retrieve ตามเจตนา
+        (gov_service: คู่มือ, traffic: กล้อง cctv-ai + วิเคราะห์ภาพด้วย vision + observation ใน DB, flood: flood-watch และสถานีวัดน้ำ, form: รายการแบบฟอร์ม)
+        แล้ว generate พร้อม tools ของแบบฟอร์มและของ cctv-ai
         ตอบเป็น `text/event-stream` ลำดับ event:
-        1. `sources` 1 ครั้ง data `{"sources":[Source...]}` (อาจว่างเมื่อไม่พบข้อมูลในคู่มือ)
-        2. `cctv` 0 หรือ 1 ครั้ง data `{"observations":[CCTVObservation...]}` เมื่อคำถามเกี่ยวกับการจราจรหรือสถานที่
-        3. `token` หลายครั้ง data `{"text":"..."}` ต่อข้อความตามลำดับ
-        4. `form_draft` 0 ครั้งขึ้นไป data เป็น FormDraft (ไม่ถูกบันทึก ผู้ใช้ต้องยืนยันเอง)
-        5. `done` data `{"session_id":"..."}` หรือ `error` data `{"code","message"}` เมื่อโมเดลมีปัญหา
+        1. `trace` หลายครั้ง data เป็น TraceEvent (start/done ของแต่ละขั้น ส่งได้จนถึงก่อน `done`)
+        2. `sources` 1 ครั้ง data `{"sources":[Source...]}` (อาจว่างเมื่อไม่ได้ค้นหรือไม่พบข้อมูลในคู่มือ)
+        3. `cctv` 0 หรือ 1 ครั้ง (เจตนา traffic) data `{"observations":[CCTVObservation...],"cameras":[LiveCamera...]}` cameras ว่างเมื่อ cctv-ai ไม่พร้อม (ตอบจาก observations แทน)
+        4. `flood` 0 หรือ 1 ครั้ง (เจตนา flood) data `{"stations":[FloodStation...]}`
+        5. `token` หลายครั้ง data `{"text":"..."}` ต่อข้อความตามลำดับ
+        6. `form_draft` 0 ครั้งขึ้นไป data เป็น FormDraft (ไม่ถูกบันทึก ผู้ใช้ต้องยืนยันเอง)
+        7. `done` data `{"session_id":"..."}` หรือ `error` data `{"code","message"}` เมื่อโมเดลมีปัญหา
         ข้อความว่างหรือยาวเกิน 2000 ตัวอักษรได้ 400 JSON ก่อนเริ่ม stream
       security: [{}, { bearerAuth: [] }]
       requestBody:
@@ -314,11 +396,26 @@ paths:
             text/event-stream:
               schema: { type: string }
               example: |
+                event: trace
+                data: {"step":"classify","status":"done","detail":"intents=traffic place=อโศก (keyword)","ms":0,"data":{"intents":["traffic"],"method":"keyword","place":"อโศก"}}
+
+                event: trace
+                data: {"step":"retrieve","status":"done","detail":"TF-RW-03 อโศก-เพชร: congestion=severe vehicles≈150 water=false","ms":2129,"data":{"source":"vision","camera":"bmatraffic:1787"}}
+
                 event: sources
-                data: {"sources":[{"id":"94e56e27-5924-4268-98c0-d7730920558b","title":"การขอมีบัตรประจำตัวประชาชน กรณีบัตรหมดอายุ","agency":"กรมการปกครอง","days":0.04,"fee":0}]}
+                data: {"sources":[]}
+
+                event: cctv
+                data: {"observations":[],"cameras":[{"key":"bmatraffic:1787","name_th":"TF-RW-03 อโศก-เพชร","location":"อโศก-เพชร","lat":13.74904,"lng":100.56352,"frame_url":"/api/v1/cctv/frames/bmatraffic:1787","captured_at":"2026-11-30T06:42:23Z","stale":false,"assessment":{"congestion_level":"severe","vehicle_estimate":150,"standing_water":false,"summary":"การจราจรติดขัดหนักมาก"}}]}
+
+                event: trace
+                data: {"step":"generate","status":"start","detail":"สร้างคำตอบ พร้อม 8 tools","data":{"tools":8}}
 
                 event: token
-                data: {"text":"ต่ออายุบัตร"}
+                data: {"text":"ตอนนี้อโศก"}
+
+                event: trace
+                data: {"step":"generate","status":"done","detail":"ตอบแล้ว 189 ตัวอักษร, tool calls 0 ","ms":7000,"data":{"first_token_ms":5693,"tool_calls":null,"chars":189}}
 
                 event: done
                 data: {"session_id":"9f2c..."}
@@ -570,3 +667,136 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example: { code: invalid_transition, message: "เปลี่ยนจาก submitted เป็น approved ไม่ได้" }
+  /cctv/frames/{key}:
+    get:
+      tags: [cctv]
+      summary: ภาพล่าสุดของกล้อง (proxy จาก cctv-ai) ใช้กับ `frame_url` ใน event `cctv` และใน Alert
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,120}$', example: "bmatraffic:1787" } }
+      responses:
+        '200':
+          description: JPEG (Cache-Control public, max-age=30)
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: cctv-ai ไม่พร้อม
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: cctv_unavailable, message: "ระบบกล้อง (cctv-ai) ไม่พร้อมใช้งานชั่วคราว" }
+  /alerts:
+    get:
+      tags: [alerts]
+      summary: แจ้งเตือนล่าสุด 50 รายการ มี token ได้ของฉันและสาธารณะ ไม่มี token ได้เฉพาะสาธารณะ
+      description: เว็บเรียกทุก 30 วินาทีแล้วแสดง toast ของ id ที่ยังไม่เคยเห็น เรียงใหม่ไปเก่า
+      security: [{}, { bearerAuth: [] }]
+      responses:
+        '200':
+          description: รายการแจ้งเตือน
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Alert' } }
+              example:
+                items:
+                  - { id: 8, kind: traffic, place: อโศก, level: severe, message: "ตอนนี้อโศกรถติดหนักมาก เลี่ยงได้ควรเลี่ยงนะ (กล้อง TF-RW-03 อโศก-เพชร 13:42)", camera_key: "bmatraffic:1787", frame_url: "/api/v1/cctv/frames/bmatraffic:1787", observed_at: "2026-11-30T13:42:23+07:00", created_at: "2026-11-30T13:43:08+07:00", read: false, public: false }
+                  - { id: 5, kind: flood, place: ส.คลองวัดไทร, level: critical, message: "ระดับน้ำส.คลองวัดไทรวิกฤต ระวังน้ำล้นตลิ่ง (13:35 0.61 ม.)", camera_key: "", frame_url: "", observed_at: "2026-11-30T13:35:00+07:00", created_at: "2026-11-30T13:42:40+07:00", read: false, public: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /alerts/{id}/read:
+    post:
+      tags: [alerts]
+      summary: ทำเครื่องหมายว่าอ่านแล้ว (ของตัวเอง; แจ้งเตือนสาธารณะรับคำขอแต่ไม่เปลี่ยน)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: อ่านแล้ว
+          content:
+            application/json:
+              schema: { type: object, properties: { id: { type: integer }, read: { type: boolean } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /alerts/subscriptions:
+    post:
+      tags: [alerts]
+      summary: ติดตามสถานที่ ระบบหากล้องจาก cctv-ai ให้ ติดตามที่เดิมซ้ำจะอัปเดตกล้อง
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [place]
+              properties:
+                place: { type: string, minLength: 2, maxLength: 40, example: อโศก }
+      responses:
+        '201':
+          description: ติดตามแล้ว
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertSubscription' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: ไม่พบกล้องของสถานที่นี้
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: camera_not_found, message: "ไม่พบกล้องสาธารณะของสถานที่นี้ ลองระบุชื่อถนนหรือแยกใกล้เคียง" }
+        '503':
+          description: cctv-ai ไม่พร้อม
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    get:
+      tags: [alerts]
+      summary: สถานที่ที่ฉันติดตาม
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: รายการ
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AlertSubscription' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /alerts/subscriptions/{id}:
+    delete:
+      tags: [alerts]
+      summary: เลิกติดตาม
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '204': { description: เลิกติดตามแล้ว }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/alerts/run:
+    get:
+      tags: [admin, alerts]
+      summary: ให้ watcher ตรวจทันที (staff) ปกติทำงานเองทุก ALERT_INTERVAL
+      description: |
+        ดูภาพล่าสุดของทุกกล้องที่มีคนติดตาม ให้โมเดลประเมิน ถ้า high หรือ severe สร้างแจ้งเตือนให้ผู้ติดตาม
+        และดู flood-watch ถ้าสถานีอยู่ระดับ warning หรือ critical สร้างแจ้งเตือนสาธารณะ
+        ไม่สร้างซ้ำสำหรับผู้รับ สถานที่ และระดับเดิมภายใน 30 นาที
+        observation ที่ทีม CCTV ส่งเข้า `POST /cctv/observations` ระดับ high หรือ severe ก็สร้างแจ้งเตือนให้ผู้ติดตามที่ชื่อสถานที่ตรงกัน
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: ผลการตรวจรอบนี้
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertRunResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
