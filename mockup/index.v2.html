@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fcfaf6">
+<title>OneGov · ถามเรื่องราชการได้ในที่เดียว (ต้นแบบแนวคิด)</title>
+<meta name="description" content="ต้นแบบแนวคิด OneGov: ถามเรื่องราชการ ดูว่าทำออนไลน์ได้แค่ไหน และแจ้งปัญหาไปยังช่องทางทางการ">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Noto+Serif+Thai:wght@600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.v2.css">
+<style>
+/* Hallmark · macrostructure: Index-First (hub variant: ask box + service index) · tone: utilitarian public notice · anchor hue: navy 258
+ * genre: editorial · theme: custom (vibe: "Thai public notice, paper, navy ink, plain") · paper oklch(98.5% 0.006 85) · accent oklch(38% 0.12 258)
+ * fonts: Noto Serif Thai (display) + Sarabun (body) + IBM Plex Mono (reference numbers) · nav: N6 Masthead · footer: Ft4 Dense colophon
+ * enrichment: none (typography only) · motion: answer fade · press · none else
+ * Hallmark · pre-emit critique: P4 H4 E4 S5 R5 V4
+ */
+*,*::before,*::after{box-sizing:border-box}
+html{font-size:var(--fs-root);overflow-x:clip;-webkit-text-size-adjust:100%}
+body{margin:0;overflow-x:clip;background:var(--color-paper);color:var(--color-ink);font-family:var(--font-body);font-size:var(--text-md);line-height:1.75;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1,h2,h3,h4{font-family:var(--font-display);font-weight:700;font-style:normal;line-height:1.4;margin:0;text-wrap:balance;overflow-wrap:anywhere;min-width:0}
+p{margin:0}
+a{color:var(--color-accent);text-underline-offset:0.2em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--color-focus);outline-offset:3px}
+button,input,select,textarea{font:inherit;color:inherit}
+.nw{white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:var(--space-sm);top:-100px;background:var(--color-accent);color:var(--color-on-accent);padding:var(--space-2xs) var(--space-sm);border-radius:var(--radius-sm);z-index:10}
+.skip:focus{top:var(--space-sm)}
+.wrap{max-width:72rem;margin:0 auto;padding:0 var(--space-md)}
+@media (max-width:40rem){.wrap{padding:0 var(--space-sm)}}
+section[id],[id].anchor{scroll-margin-top:var(--space-md)}
+svg.i{width:1.1em;height:1.1em;flex:none;vertical-align:-0.15em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2xs);min-height:var(--tap);padding:0 var(--space-md);border-radius:var(--radius-sm);border:var(--rule-strong) solid var(--color-accent);background:var(--color-accent);color:var(--color-on-accent);font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color var(--dur-short) var(--ease-out),transform 120ms var(--ease-out)}
+.btn:hover{background:var(--color-accent-2);border-color:var(--color-accent-2)}
+.btn:active{transform:scale(0.97)}
+.btn.secondary{background:transparent;color:var(--color-accent)}
+.btn.secondary:hover{background:var(--color-accent-bg)}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.btn.small{min-height:38px;padding:0 var(--space-sm);font-size:var(--text-sm)}
+
+/* status badge — shape + word, never colour alone */
+.st{display:inline-flex;align-items:center;gap:0.35em;font-size:var(--text-sm);font-weight:600;line-height:1.3;padding:0.2em 0.6em;border-radius:var(--radius-sm);white-space:nowrap}
+.st-ok{background:var(--color-ok-bg);color:var(--color-ok)}
+.st-part{background:var(--color-part-bg);color:var(--color-part)}
+.st-visit{background:var(--color-visit-bg);color:var(--color-visit)}
+
+/* notice + masthead (N6) */
+.notice{background:var(--color-notice-bg);font-size:var(--text-sm);padding:var(--space-2xs) 0;color:var(--color-ink)}
+.mast{border-bottom:var(--rule-strong) solid var(--color-ink)}
+.mast-top{display:flex;align-items:center;justify-content:space-between;gap:var(--space-sm);padding:var(--space-md) 0 var(--space-sm);flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:var(--space-xs);text-decoration:none;color:var(--color-ink);flex-wrap:wrap}
+.brand b{font-family:var(--font-display);font-size:var(--text-xl);letter-spacing:-0.01em}
+.brand span{font-size:var(--text-sm);color:var(--color-ink-2)}
+.tools{display:flex;align-items:center;gap:var(--space-xs);flex-wrap:wrap;min-width:0}
+.fs{display:flex;border:var(--rule-hair) solid var(--color-rule-strong);border-radius:var(--radius-sm);overflow:hidden}
+.fs button{min-width:var(--tap);min-height:var(--tap);border:0;background:var(--color-surface);cursor:pointer;font-weight:600;font-family:var(--font-display)}
+.fs button+button{border-left:var(--rule-hair) solid var(--color-rule-strong)}
+.fs button[aria-pressed=true]{background:var(--color-accent);color:var(--color-on-accent)}
+.lang{min-height:var(--tap);max-width:10rem;border:var(--rule-hair) solid var(--color-rule-strong);border-radius:var(--radius-sm);background:var(--color-surface);padding:0 var(--space-xs)}
+.sections{display:flex;gap:var(--space-md);overflow-x:auto;padding:var(--space-2xs) 0 var(--space-xs);scrollbar-width:thin}
+.sections a{color:var(--color-ink);text-decoration:none;font-weight:600;white-space:nowrap;min-height:var(--tap);display:inline-flex;align-items:center;border-bottom:var(--rule-strong) solid transparent}
+.sections a:hover{border-bottom-color:var(--color-ink)}
+
+/* ask / hero */
+.ask{padding:var(--space-xl) 0 var(--space-2xl)}
+.ask-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:var(--space-xl);align-items:start}
+@media (max-width:60rem){.ask-grid{grid-template-columns:minmax(0,1fr);gap:var(--space-lg)}}
+.ask h1{font-size:var(--text-display);letter-spacing:-0.01em;line-height:1.3}
+.lede{margin-top:var(--space-sm);max-width:var(--measure);color:var(--color-ink-2);font-size:var(--text-lg);line-height:1.7}
+.field{margin-top:var(--space-lg)}
+.field label{display:block;font-weight:600;margin-bottom:var(--space-2xs)}
+.box{border:var(--rule-strong) solid var(--color-rule-strong);border-radius:var(--radius-md);background:var(--color-surface);transition:border-color var(--dur-short) var(--ease-out)}
+.box:focus-within{border-color:var(--color-accent);outline:3px solid var(--color-focus);outline-offset:2px}
+.box textarea{display:block;width:100%;border:0;background:transparent;resize:vertical;min-height:5.2rem;padding:var(--space-sm);font-size:var(--text-lg);line-height:1.6;outline:none}
+.box textarea::placeholder{color:var(--color-ink-2);opacity:1}
+.box-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--space-xs);padding:var(--space-2xs) var(--space-2xs) var(--space-2xs) var(--space-xs);border-top:var(--rule-hair) solid var(--color-rule);flex-wrap:wrap}
+.extras{display:flex;gap:var(--space-3xs);flex-wrap:wrap}
+.extra{display:inline-flex;align-items:center;gap:var(--space-3xs);min-height:var(--tap);padding:0 var(--space-xs);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--color-ink-2);cursor:pointer;font-size:var(--text-sm);white-space:nowrap}
+.extra:hover{background:var(--color-paper-2);color:var(--color-ink)}
+.hint{margin-top:var(--space-2xs);font-size:var(--text-sm);color:var(--color-ink-2);min-height:1.5em}
+.hint.err{color:var(--color-danger);font-weight:600}
+.try{margin-top:var(--space-md);display:flex;flex-wrap:wrap;gap:var(--space-2xs) var(--space-sm);align-items:center}
+.try>span{font-size:var(--text-sm);color:var(--color-ink-2)}
+.try button{border:0;background:none;padding:var(--space-3xs) 0;min-height:var(--tap);color:var(--color-accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:0.25em;cursor:pointer;font-size:var(--text-md);white-space:nowrap}
+.try button:hover{text-decoration-thickness:2px}
+
+/* legend aside */
+.legend{border-top:var(--rule-strong) solid var(--color-ink);padding-top:var(--space-sm)}
+.legend h2{font-size:var(--text-lg)}
+.legend>p{color:var(--color-ink-2);font-size:var(--text-sm);margin-top:var(--space-3xs)}
+.legend dl{margin:var(--space-sm) 0 0}
+.legend dl div{padding:var(--space-xs) 0;border-bottom:var(--rule-hair) solid var(--color-rule)}
+.legend dd{margin:var(--space-3xs) 0 0;color:var(--color-ink-2);font-size:var(--text-sm)}
+.facts{margin-top:var(--space-md);font-size:var(--text-sm);color:var(--color-ink-2)}
+.facts strong{color:var(--color-ink);font-variant-numeric:tabular-nums}
+
+/* answer */
+.answer{margin-top:var(--space-lg)}
+.answer:empty{display:none}
+.q-echo{font-size:var(--text-sm);color:var(--color-ink-2)}
+.q-echo q{color:var(--color-ink);font-weight:600}
+.card{margin-top:var(--space-xs);background:var(--color-surface);border:var(--rule-hair) solid var(--color-rule);border-radius:var(--radius-md);padding:var(--space-md);box-shadow:var(--shadow-raise);animation:fade var(--dur-med) var(--ease-out) both}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.card-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-xs);justify-content:space-between}
+.card h3{font-size:var(--text-xl);margin-top:var(--space-2xs)}
+.agency{font-size:var(--text-sm);color:var(--color-ink-2)}
+.steps{list-style:none;counter-reset:s;margin:var(--space-sm) 0 0;padding:0}
+.steps li{counter-increment:s;display:grid;grid-template-columns:2rem minmax(0,1fr);gap:var(--space-xs);padding:var(--space-xs) 0;border-top:var(--rule-hair) solid var(--color-rule)}
+.steps li::before{content:counter(s);font-family:var(--font-display);font-weight:700;font-size:var(--text-lg);color:var(--color-accent);line-height:1.5}
+.steps small{display:block;color:var(--color-ink-2);font-size:var(--text-sm)}
+.docs{margin-top:var(--space-sm);padding:var(--space-sm);background:var(--color-paper-2);border-radius:var(--radius-sm)}
+.docs h4{font-size:var(--text-md);font-family:var(--font-body);font-weight:700}
+.docs label{display:flex;gap:var(--space-xs);align-items:center;min-height:var(--tap);cursor:pointer}
+.docs input{width:1.25rem;height:1.25rem;accent-color:var(--color-accent)}
+.card-actions{display:flex;flex-wrap:wrap;gap:var(--space-xs);margin-top:var(--space-md)}
+.meta{margin-top:var(--space-md);padding-top:var(--space-xs);border-top:var(--rule-hair) solid var(--color-rule);display:grid;gap:var(--space-3xs);font-size:var(--text-sm);color:var(--color-ink-2)}
+.meta b{color:var(--color-ink)}
+.mono{font-family:var(--font-mono);font-size:0.92em;font-variant-numeric:tabular-nums}
+
+/* index */
+.index{padding:var(--space-2xl) 0;background:var(--color-paper-2);border-top:var(--rule-hair) solid var(--color-rule)}
+.index-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:var(--space-md)}
+.index-head h2{font-size:var(--text-2xl)}
+.index-head p{color:var(--color-ink-2);max-width:var(--measure);margin-top:var(--space-2xs)}
+.filter{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--space-2xs)}
+.filter legend{font-weight:600;margin-bottom:var(--space-2xs);width:100%;font-size:var(--text-sm)}
+.filter label{position:relative}
+.filter input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.filter span{display:inline-flex;align-items:center;gap:0.35em;min-height:var(--tap);padding:0 var(--space-sm);border:var(--rule-hair) solid var(--color-rule-strong);border-radius:var(--radius-sm);background:var(--color-surface);font-size:var(--text-sm);font-weight:600;white-space:nowrap}
+.filter input:checked+span{background:var(--color-ink);color:var(--color-paper);border-color:var(--color-ink)}
+.filter input:focus-visible+span{outline:3px solid var(--color-focus);outline-offset:2px}
+.count{margin-top:var(--space-md);font-size:var(--text-sm);color:var(--color-ink-2)}
+.cats{margin-top:var(--space-sm);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--space-xl)}
+@media (max-width:60rem){.cats{grid-template-columns:minmax(0,1fr)}}
+.cat{padding-top:var(--space-md)}
+.cat h3{font-size:var(--text-lg);padding-bottom:var(--space-2xs);border-bottom:var(--rule-strong) solid var(--color-ink)}
+.cat[hidden]{display:none}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2xs) var(--space-sm);align-items:center;padding:var(--space-xs) 0;border-bottom:var(--rule-hair) solid var(--color-rule)}
+.rows li[hidden]{display:none}
+.rows .name{font-weight:600}
+.rows .sub{display:block;font-size:var(--text-sm);color:var(--color-ink-2);font-weight:400}
+.rows .right{display:flex;align-items:center;gap:var(--space-xs);justify-content:flex-end;flex-wrap:wrap}
+.ask-link{border:0;background:none;min-height:var(--tap);padding:0 var(--space-3xs);color:var(--color-accent);font-weight:600;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:var(--space-3xs)}
+.ask-link:hover{text-decoration:underline}
+@media (max-width:40rem){.rows li{grid-template-columns:minmax(0,1fr)}.rows .right{justify-content:space-between}}
+.more{margin-top:var(--space-lg);font-size:var(--text-sm);color:var(--color-ink-2)}
+
+/* report */
+.report{padding:var(--space-2xl) 0}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:var(--space-xl);align-items:start}
+@media (max-width:60rem){.split{grid-template-columns:minmax(0,1fr)}}
+.report h2,.dodont h2,.faq h2{font-size:var(--text-2xl)}
+.prose{max-width:var(--measure)}
+.prose p{margin-top:var(--space-sm);color:var(--color-ink-2)}
+.how{margin:var(--space-md) 0 0;padding-left:1.4rem}
+.how li{padding:var(--space-3xs) 0}
+.how li::marker{font-family:var(--font-display);font-weight:700;color:var(--color-accent)}
+.channels{margin-top:var(--space-md);font-size:var(--text-sm);color:var(--color-ink-2)}
+figure{margin:0}
+figcaption{font-size:var(--text-sm);color:var(--color-ink-2);margin-top:var(--space-2xs)}
+.rpt{background:var(--color-surface);border:var(--rule-hair) solid var(--color-rule);border-radius:var(--radius-md);padding:var(--space-md);box-shadow:var(--shadow-raise)}
+.rpt-q{font-weight:600;padding-bottom:var(--space-sm);border-bottom:var(--rule-hair) solid var(--color-rule)}
+.rpt-q small{display:block;font-weight:400;color:var(--color-ink-2)}
+.kv{margin:var(--space-sm) 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--space-2xs) var(--space-md)}
+.kv dt{color:var(--color-ink-2);font-size:var(--text-sm)}
+.kv dd{margin:0;font-weight:600}
+.rpt-actions{display:flex;gap:var(--space-xs);flex-wrap:wrap;margin-top:var(--space-md)}
+.track{margin-top:var(--space-md);padding-top:var(--space-sm);border-top:var(--rule-hair) solid var(--color-rule)}
+.track h3{font-size:var(--text-md);font-family:var(--font-body)}
+.tl{list-style:none;margin:var(--space-xs) 0 0;padding:0}
+.tl li{display:grid;grid-template-columns:1.5rem minmax(0,1fr);gap:var(--space-xs);padding:var(--space-2xs) 0;color:var(--color-ink-2)}
+.tl li.done,.tl li.now{color:var(--color-ink)}
+.tl li.now{font-weight:600}
+.tl small{display:block;font-weight:400;color:var(--color-ink-2);font-size:var(--text-sm)}
+.tl .dot{width:0.85rem;height:0.85rem;margin-top:0.45rem;border-radius:50%;border:var(--rule-strong) solid var(--color-rule-strong)}
+.tl .done .dot{background:var(--color-ok);border-color:var(--color-ok)}
+.tl .now .dot{background:var(--color-accent);border-color:var(--color-accent)}
+.sent{margin-top:var(--space-sm);padding:var(--space-xs) var(--space-sm);border-radius:var(--radius-sm);background:var(--color-ok-bg);color:var(--color-ok);font-weight:600}
+
+/* example */
+.example{padding:var(--space-2xl) 0;border-top:var(--rule-hair) solid var(--color-rule)}
+.example blockquote{margin:var(--space-md) 0 0;font-family:var(--font-display);font-size:var(--text-xl);line-height:1.6;max-width:30rem}
+.example cite{display:block;margin-top:var(--space-xs);font-style:normal;font-family:var(--font-body);font-size:var(--text-sm);color:var(--color-ink-2)}
+.example .card{animation:none}
+.todo li{grid-template-columns:2rem minmax(0,1fr) auto;align-items:start}
+.todo label{display:inline-flex;align-items:center;gap:var(--space-3xs);font-size:var(--text-sm);color:var(--color-ink-2);min-height:var(--tap);cursor:pointer;white-space:nowrap}
+.todo input{width:1.2rem;height:1.2rem;accent-color:var(--color-ok)}
+
+/* do / don't */
+.dodont{padding:var(--space-2xl) 0;background:var(--color-paper-2);border-top:var(--rule-hair) solid var(--color-rule)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-xl);margin-top:var(--space-lg)}
+@media (max-width:48rem){.two{grid-template-columns:minmax(0,1fr)}}
+.two h3{font-size:var(--text-lg);padding-bottom:var(--space-2xs);border-bottom:var(--rule-strong) solid var(--color-ink)}
+.two ul{list-style:none;margin:0;padding:0}
+.two li{padding:var(--space-xs) 0;border-bottom:var(--rule-hair) solid var(--color-rule);display:grid;grid-template-columns:1.4rem minmax(0,1fr);gap:var(--space-xs)}
+.two li svg{margin-top:0.35em}
+.two .yes svg{color:var(--color-ok)}
+.two .no svg{color:var(--color-ink-2)}
+
+/* faq */
+.faq{padding:var(--space-2xl) 0}
+.faq-list{margin-top:var(--space-md);max-width:48rem;border-top:var(--rule-strong) solid var(--color-ink)}
+.faq details{border-bottom:var(--rule-hair) solid var(--color-rule)}
+.faq summary{display:flex;justify-content:space-between;gap:var(--space-md);align-items:center;min-height:var(--tap);padding:var(--space-xs) 0;cursor:pointer;font-weight:600;list-style:none}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary svg{transition:transform var(--dur-short) var(--ease-out)}
+.faq details[open] summary svg{transform:rotate(180deg)}
+.faq details p{padding:0 0 var(--space-sm);color:var(--color-ink-2);max-width:var(--measure)}
+
+/* colophon (Ft4) */
+.colophon{background:var(--color-ink);color:var(--color-paper);padding:var(--space-xl) 0 var(--space-lg);font-size:var(--text-sm)}
+.colophon a{color:var(--color-paper)}
+.colophon :focus-visible{outline-color:var(--color-focus-on-dark)}
+.colo-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:var(--space-lg)}
+@media (max-width:48rem){.colo-grid{grid-template-columns:minmax(0,1fr)}}
+.colophon h2{font-size:var(--text-lg);color:var(--color-paper)}
+.colophon h3{font-family:var(--font-body);font-size:var(--text-sm);font-weight:700;margin-bottom:var(--space-2xs)}
+.colophon ul{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-3xs)}
+.colophon p{margin-top:var(--space-2xs);color:var(--color-rule)}
+.colo-fine{margin-top:var(--space-lg);padding-top:var(--space-sm);border-top:var(--rule-hair) solid var(--color-ink-2);color:var(--color-rule)}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:150ms!important;transition-duration:0ms!important;scroll-behavior:auto!important}
+  .btn:active{transform:none}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.6 2.5L16 9.5"/></symbol>
+  <symbol id="i-part" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-visit" viewBox="0 0 24 24"><path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-5h6v5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16ZM10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1Z"/></symbol>
+  <symbol id="i-yes" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-no" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+</svg>
+
+<a href="#main" class="skip">ข้ามไปยังเนื้อหาหลัก</a>
+<div class="notice" role="note"><div class="wrap"><b>ต้นแบบแนวคิดเพื่อรีวิว</b> ยังไม่ใช่เว็บไซต์ทางราชการ ขั้นตอน เอกสาร และป้ายสถานะในหน้านี้เป็นตัวอย่าง ยังไม่ได้ตรวจกับหน่วยงาน</div></div>
+
+<header class="mast">
+  <div class="wrap">
+    <div class="mast-top">
+      <a href="#" class="brand"><b>OneGov</b><span>ถามเรื่องราชการได้ในที่เดียว</span></a>
+      <div class="tools">
+        <div class="fs" role="group" aria-label="ขนาดตัวอักษร">
+          <button type="button" data-fs="16" aria-pressed="false" aria-label="ตัวอักษรเล็ก" style="font-size:0.85rem">ก</button>
+          <button type="button" data-fs="18" aria-pressed="true" aria-label="ตัวอักษรปกติ">ก</button>
+          <button type="button" data-fs="21" aria-pressed="false" aria-label="ตัวอักษรใหญ่" style="font-size:1.25rem">ก</button>
+        </div>
+        <label class="sr" for="lang">ภาษา</label>
+        <select id="lang" class="lang"><option>ไทย</option><option disabled>English (เร็ว ๆ นี้)</option></select>
+      </div>
+    </div>
+    <nav class="sections" aria-label="ส่วนต่าง ๆ ของหน้า">
+      <a href="#ask">ถามเรื่องราชการ</a>
+      <a href="#services">บริการที่ถามบ่อย</a>
+      <a href="#report">แจ้งปัญหา</a>
+      <a href="#limits">OneGov ทำอะไรได้บ้าง</a>
+      <a href="#faq">คำถามที่พบบ่อย</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="ask" id="ask" aria-labelledby="ask-title">
+  <div class="wrap ask-grid">
+    <div>
+      <h1 id="ask-title"><span class="nw">ติดต่อราชการ</span><span class="nw">เรื่องไหน</span><br><span class="nw">ถามที่นี่ก่อน</span></h1>
+      <p class="lede">เล่าเรื่องที่ต้องทำด้วยคำพูดปกติ OneGov จะบอกว่าต้องติดต่อหน่วยงานไหน ทำอะไรก่อนหลัง ใช้เอกสารอะไร และทำออนไลน์ได้แค่ไหน</p>
+
+      <form class="field" id="askForm" novalidate>
+        <label for="q">คุณต้องการทำเรื่องอะไร</label>
+        <div class="box">
+          <textarea id="q" name="q" rows="3" aria-describedby="qHint" placeholder="เช่น ใบขับขี่จะหมดเดือนหน้า ต้องทำยังไง"></textarea>
+          <div class="box-bar">
+            <div class="extras">
+              <button type="button" class="extra" data-extra="การพูดแทนพิมพ์"><svg class="i"><use href="#i-mic"/></svg>พูดแทนพิมพ์</button>
+              <button type="button" class="extra" data-extra="การแนบรูป"><svg class="i"><use href="#i-photo"/></svg>แนบรูป</button>
+              <button type="button" class="extra" data-extra="การแนบตำแหน่ง"><svg class="i"><use href="#i-pin"/></svg>แนบตำแหน่ง</button>
+            </div>
+            <button type="submit" class="btn">ถาม<svg class="i"><use href="#i-arrow"/></svg></button>
+          </div>
+        </div>
+        <p class="hint" id="qHint" aria-live="polite">ไม่ต้องเข้าสู่ระบบ ไม่ต้องใส่เลขบัตรประชาชน</p>
+      </form>
+
+      <div class="try">
+        <span>ลองถาม:</span>
+        <button type="button" data-q="ใบขับขี่จะหมดเดือนหน้า ต้องทำยังไง">ต่อใบขับขี่</button>
+        <button type="button" data-q="ไฟถนนในซอยหน้าบ้านดับมา 3 วันแล้ว อยากแจ้ง">ไฟถนนดับ</button>
+        <button type="button" data-q="ย้ายบ้านไปอยู่เชียงใหม่ ต้องย้ายทะเบียนบ้านยังไง">ย้ายทะเบียนบ้าน</button>
+        <button type="button" data-q="ยื่นภาษีเงินได้ปีนี้ออนไลน์ยังไง">ยื่นภาษี</button>
+        <button type="button" data-q="เพิ่งตกงาน ขอเงินประกันสังคมกรณีว่างงานได้ไหม">ตกงาน</button>
+        <button type="button" data-q="อยากทำพาสปอร์ตครั้งแรก">ทำพาสปอร์ต</button>
+      </div>
+
+      <div class="answer" id="answer" role="region" aria-live="polite" aria-label="คำตอบ"></div>
+    </div>
+
+    <aside class="legend" aria-labelledby="legend-title">
+      <h2 id="legend-title">ป้ายที่อยู่ในทุกคำตอบ</h2>
+      <p>บอกให้รู้ก่อนว่าต้องออกจากบ้านหรือไม่</p>
+      <dl>
+        <div><dt><span class="st st-ok"><svg class="i"><use href="#i-ok"/></svg>ทำออนไลน์ได้ครบ</span></dt><dd>ยื่นจนจบได้จากมือถือหรือคอมพิวเตอร์ ผ่านช่องทางของหน่วยงาน</dd></div>
+        <div><dt><span class="st st-part"><svg class="i"><use href="#i-part"/></svg>ออนไลน์บางขั้น</span></dt><dd>ทำบางขั้นออนไลน์ เช่น อบรมหรือจองคิว แล้วไปสำนักงานตามนัด</dd></div>
+        <div><dt><span class="st st-visit"><svg class="i"><use href="#i-visit"/></svg>ต้องไปสำนักงาน</span></dt><dd>ต้องไปด้วยตนเอง OneGov บอกเอกสารที่ต้องเตรียมและสำนักงานใกล้บ้าน</dd></div>
+      </dl>
+      <p class="facts">ฐานข้อมูลตั้งต้น: คู่มือสำหรับประชาชน <strong>4,429</strong> กระบวนงาน จาก <strong>145</strong> หน่วยงาน ชุดข้อมูลของสำนักงาน ก.พ.ร. บน <a href="https://data.go.th/dataset?q=%E0%B8%84%E0%B8%B9%E0%B9%88%E0%B8%A1%E0%B8%B7%E0%B8%AD%E0%B8%AA%E0%B8%B3%E0%B8%AB%E0%B8%A3%E0%B8%B1%E0%B8%9A%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%8A%E0%B8%B2%E0%B8%8A%E0%B8%99" target="_blank" rel="noopener">data.go.th</a></p>
+    </aside>
+  </div>
+</section>
+
+<section class="index" id="services" aria-labelledby="svc-title">
+  <div class="wrap">
+    <div class="index-head">
+      <div>
+        <h2 id="svc-title">บริการที่ถามบ่อย</h2>
+        <p>กดชื่อบริการเพื่อถามต่อ หรือเลือกดูเฉพาะเรื่องที่ทำจบได้ที่บ้าน</p>
+      </div>
+      <fieldset class="filter">
+        <legend>แสดง</legend>
+        <label><input type="radio" name="f" value="all" checked><span>ทั้งหมด</span></label>
+        <label><input type="radio" name="f" value="ok"><span><svg class="i"><use href="#i-ok"/></svg>ออนไลน์ได้ครบ</span></label>
+        <label><input type="radio" name="f" value="part"><span><svg class="i"><use href="#i-part"/></svg>บางขั้น</span></label>
+        <label><input type="radio" name="f" value="visit"><span><svg class="i"><use href="#i-visit"/></svg>ต้องไปสำนักงาน</span></label>
+      </fieldset>
+    </div>
+    <p class="count" id="count" aria-live="polite"></p>
+    <div class="cats" id="cats"></div>
+    <p class="more">ไม่เจอเรื่องที่ต้องการ? <a href="#ask">พิมพ์ถามด้านบน</a> หรือค้นคู่มือประชาชนฉบับเต็มที่ <a href="https://www.info.go.th" target="_blank" rel="noopener">info.go.th</a></p>
+  </div>
+</section>
+
+<section class="report" id="report" aria-labelledby="rpt-title">
+  <div class="wrap split">
+    <div class="prose">
+      <h2 id="rpt-title">แจ้งปัญหาโดย<span class="nw">ไม่ต้องรู้ว่า</span><span class="nw">เป็นของหน่วยงานไหน</span></h2>
+      <p>ไฟถนนอาจเป็นของเทศบาล เขต หรือการไฟฟ้า ขึ้นอยู่กับพื้นที่ OneGov อ่านเรื่องที่แจ้ง รูป และตำแหน่ง แล้วเสนอหน่วยงานกับช่องทางที่ควรส่ง</p>
+      <ol class="how">
+        <li>เล่าปัญหาสั้น ๆ แนบรูปและตำแหน่งถ้ามี</li>
+        <li>ตรวจประเภท หน่วยงาน และช่องทางที่ระบบเสนอ แก้ได้ทุกช่อง</li>
+        <li>กดยืนยัน เรื่องจะถูกส่งเข้าช่องทางร้องเรียนทางการ</li>
+        <li>ติดตามสถานะด้วยเลขอ้างอิงที่หน่วยงานออกให้</li>
+      </ol>
+      <p class="channels">ช่องทางปลายทาง เช่น Traffy Fondue, ศูนย์รับเรื่องร้องเรียน 1111 และศูนย์ดำรงธรรม 1567 OneGov ไม่สร้างคิวรับเรื่องของตัวเองซ้อน</p>
+    </div>
+
+    <figure aria-labelledby="rpt-cap">
+      <div class="rpt">
+        <p class="rpt-q">“ไฟถนนในซอยหน้าบ้านดับมา 3 วันแล้ว มืดมาก”<small>แนบรูป 1 รูป · ตำแหน่ง ซ.รัตนาธิเบศร์ 5 นนทบุรี</small></p>
+        <dl class="kv">
+          <dt>ประเภท</dt><dd>ไฟฟ้าส่องสว่างสาธารณะชำรุด</dd>
+          <dt>หน่วยงาน</dt><dd>เทศบาลนครนนทบุรี</dd>
+          <dt>ส่งผ่าน</dt><dd>Traffy Fondue</dd>
+        </dl>
+        <div class="rpt-actions" id="rptActions">
+          <button type="button" class="btn" id="rptSend">ยืนยันส่งเรื่อง</button>
+          <button type="button" class="btn secondary">แก้ไข</button>
+        </div>
+        <div class="track">
+          <h3>สถานะเรื่อง <span class="mono">TF-0000-0000</span> <span class="agency">(เลขตัวอย่าง)</span></h3>
+          <ol class="tl">
+            <li class="done"><span class="dot"></span><span>รับเรื่องแล้ว<small>วันนี้ 19:42</small></span></li>
+            <li class="done"><span class="dot"></span><span>ส่งถึงหน่วยงาน<small>วันนี้ 19:43</small></span></li>
+            <li class="now"><span class="dot"></span><span>หน่วยงานกำลังดำเนินการ<small>เวลาที่ใช้ขึ้นกับหน่วยงาน</small></span></li>
+            <li><span class="dot"></span><span>แก้ไขเสร็จ และให้คะแนนความพอใจ</span></li>
+          </ol>
+        </div>
+      </div>
+      <figcaption id="rpt-cap">ตัวอย่างหน้าตรวจก่อนส่ง หน่วยงานและสถานะเป็นข้อมูลสมมติ</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="example" aria-labelledby="ex-title">
+  <div class="wrap split">
+    <div class="prose">
+      <h2 id="ex-title" style="font-size:var(--text-2xl)">เรื่องเดียวที่เกี่ยวกับ<span class="nw">สองหน่วยงาน</span></h2>
+      <blockquote>“ใบขับขี่หมดเดือนหน้า แล้วก็เพิ่งย้ายบ้าน ต้องไปกี่ที่ ทำอะไรก่อน”<cite>ตัวอย่างคำถามจากคุณสมชาย ช่างแอร์ นนทบุรี (ตัวละครสมมติ)</cite></blockquote>
+      <p>ปกติต้องเปิดเว็บกรมการปกครอง เว็บอบรม และแอปจองคิวเอง OneGov เรียงขั้นตอนให้เป็นรายการเดียว คุณติ๊กเองเมื่อทำแต่ละข้อเสร็จ</p>
+    </div>
+    <div class="card" aria-label="ตัวอย่างคำตอบ">
+      <div class="card-head"><span class="agency">กรมการปกครอง · กรมการขนส่งทางบก</span><span class="st st-part"><svg class="i"><use href="#i-part"/></svg>ออนไลน์บางขั้น</span></div>
+      <h3>ย้ายที่อยู่ แล้วต่อใบขับขี่</h3>
+      <ol class="steps todo">
+        <li><span>ย้ายที่อยู่ในทะเบียนบ้านก่อน<small>ย้ายปลายทางผ่านแอป ThaID</small></span><label><input type="checkbox">ทำแล้ว</label></li>
+        <li><span>อบรมต่อใบขับขี่ออนไลน์<small>ระบบ e-Learning ของกรมการขนส่งทางบก</small></span><label><input type="checkbox">ทำแล้ว</label></li>
+        <li><span>จองคิวสำนักงานขนส่งใกล้บ้านใหม่<small>แอป DLT Smart Queue</small></span><label><input type="checkbox">ทำแล้ว</label></li>
+        <li><span>ไปทดสอบและรับบัตรตามนัด<small>นำบัตรประชาชน ใบขับขี่เดิม และใบรับรองแพทย์</small></span><label><input type="checkbox">ทำแล้ว</label></li>
+      </ol>
+      <div class="meta">
+        <span>สอบถามหน่วยงาน: กรมการปกครอง <b class="mono">1548</b> · กรมการขนส่งทางบก <b class="mono">1584</b></span>
+        <span>แหล่งข้อมูล: คู่มือสำหรับประชาชน · ตรวจล่าสุด: ยังไม่ตรวจ (ต้นแบบ)</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="dodont" id="limits" aria-labelledby="lim-title">
+  <div class="wrap">
+    <h2 id="lim-title">OneGov ทำอะไรได้ และไม่ทำอะไร</h2>
+    <div class="two">
+      <div class="yes">
+        <h3>ทำ</h3>
+        <ul>
+          <li><svg class="i"><use href="#i-yes"/></svg><span>บอกขั้นตอน เอกสาร และหน่วยงาน พร้อมแหล่งข้อมูลทางการในทุกคำตอบ</span></li>
+          <li><svg class="i"><use href="#i-yes"/></svg><span>พาไปยังเว็บหรือแอปของหน่วยงานที่ใช้ยื่นได้จริง</span></li>
+          <li><svg class="i"><use href="#i-yes"/></svg><span>ส่งเรื่องร้องเรียนเข้าช่องทางทางการ หลังจากคุณกดยืนยัน</span></li>
+          <li><svg class="i"><use href="#i-yes"/></svg><span>เตือนวันนัดหรือวันหมดอายุ เมื่อคุณขอให้เตือน</span></li>
+          <li><svg class="i"><use href="#i-yes"/></svg><span>บอกเบอร์ติดต่อหน่วยงาน เมื่อคำถามเกินกว่าที่ตอบได้</span></li>
+        </ul>
+      </div>
+      <div class="no">
+        <h3>ไม่ทำ</h3>
+        <ul>
+          <li><svg class="i"><use href="#i-no"/></svg><span>ไม่ขอรหัสผ่านของ ThaID ทางรัฐ หรือระบบใดของรัฐ</span></li>
+          <li><svg class="i"><use href="#i-no"/></svg><span>ไม่ยื่นคำขอหรือจ่ายเงินแทนคุณ คุณยื่นเองด้วยบัญชีของคุณ</span></li>
+          <li><svg class="i"><use href="#i-no"/></svg><span>ไม่คำนวณภาษีหรือรับรองสิทธิ์ ผลสุดท้ายเป็นของหน่วยงาน</span></li>
+          <li><svg class="i"><use href="#i-no"/></svg><span>ไม่เดาเมื่อไม่แน่ใจ จะบอกว่าไม่แน่ใจและให้ช่องทางติดต่อเจ้าหน้าที่</span></li>
+          <li><svg class="i"><use href="#i-no"/></svg><span>ไม่เก็บข้อมูลสุขภาพหรือความพิการ ถ้าคุณยังไม่ยินยอม</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="faq" id="faq" aria-labelledby="faq-title">
+  <div class="wrap">
+    <h2 id="faq-title">คำถามที่พบบ่อย</h2>
+    <div class="faq-list">
+      <details><summary>OneGov เป็นเว็บไซต์ของรัฐไหม<svg class="i"><use href="#i-down"/></svg></summary><p>ยังไม่ใช่ หน้านี้เป็นต้นแบบแนวคิด เป้าหมายคือทำงานร่วมกับหน่วยงานรัฐ และพาไปยังช่องทางทางการ เช่น ทางรัฐ ThaID และเว็บของแต่ละหน่วยงาน</p></details>
+      <details><summary>ต้องเสียเงินไหม<svg class="i"><use href="#i-down"/></svg></summary><p>ไม่ต้อง ถามและแจ้งปัญหาได้ฟรี ค่าธรรมเนียมราชการ (ถ้ามี) จ่ายกับหน่วยงานโดยตรง</p></details>
+      <details><summary>ต้องเข้าสู่ระบบไหม<svg class="i"><use href="#i-down"/></svg></summary><p>ถามทั่วไปไม่ต้อง ถ้าจะติดตามเรื่องที่แจ้งหรือตั้งเตือน ต้องยืนยันตัวตนก่อน</p></details>
+      <details><summary>ถ้าคำตอบผิดทำยังไง<svg class="i"><use href="#i-down"/></svg></summary><p>ทุกคำตอบมีแหล่งข้อมูล วันที่ตรวจ และเบอร์หน่วยงาน ให้คุณตรวจซ้ำได้ กด “แจ้งว่าคำตอบไม่ถูกต้อง” ใต้คำตอบ แล้วทีมจะแก้ข้อมูล</p></details>
+      <details><summary>ผู้สูงอายุที่พิมพ์ไม่คล่องใช้ได้ไหม<svg class="i"><use href="#i-down"/></svg></summary><p>ได้ ปรับตัวอักษรให้ใหญ่ได้ที่มุมขวาบน กดปุ่ม “พูดแทนพิมพ์” ได้ (รุ่นแรกยังไม่เปิดใช้) และลูกหลานช่วยถามแทนได้</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="colophon">
+  <div class="wrap">
+    <div class="colo-grid">
+      <div>
+        <h2>OneGov</h2>
+        <p>ต้นแบบแนวคิดผู้ช่วยถามเรื่องราชการ จัดทำเพื่อรีวิวภายใน ไม่ได้เป็นตัวแทนของหน่วยงานรัฐใด</p>
+      </div>
+      <div>
+        <h3>แหล่งข้อมูล</h3>
+        <ul>
+          <li><a href="https://www.info.go.th" target="_blank" rel="noopener">ศูนย์รวมข้อมูลเพื่อติดต่อราชการ</a></li>
+          <li><a href="https://data.go.th" target="_blank" rel="noopener">data.go.th</a> · ชุดข้อมูลคู่มือสำหรับประชาชน (ก.พ.ร.)</li>
+        </ul>
+      </div>
+      <div>
+        <h3>ติดต่อหน่วยงานโดยตรง</h3>
+        <ul>
+          <li>ศูนย์รับเรื่องร้องเรียน <span class="mono">1111</span></li>
+          <li>ศูนย์ดำรงธรรม <span class="mono">1567</span></li>
+          <li>ศูนย์ช่วยเหลือสังคม <span class="mono">1300</span></li>
+        </ul>
+      </div>
+    </div>
+    <p class="colo-fine">นโยบายความเป็นส่วนตัว เงื่อนไขการใช้งาน และนโยบายการเข้าถึง จะเผยแพร่ก่อนเปิดใช้จริง</p>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ST = {
+    ok:    ['st-ok', 'i-ok', 'ทำออนไลน์ได้ครบ'],
+    part:  ['st-part', 'i-part', 'ออนไลน์บางขั้น'],
+    visit: ['st-visit', 'i-visit', 'ต้องไปสำนักงาน'],
+  };
+  const badge = k => `<span class="st ${ST[k][0]}"><svg class="i"><use href="#${ST[k][1]}"/></svg>${ST[k][2]}</span>`;
+
+  /* font size */
+  document.querySelectorAll('.fs button').forEach(b => b.addEventListener('click', () => {
+    document.documentElement.style.setProperty('--fs-root', b.dataset.fs + 'px');
+    document.querySelectorAll('.fs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  }));
+
+  /* service index */
+  const SERVICES = [
+    ['บัตรและทะเบียน', [
+      ['ย้ายที่อยู่ (ย้ายปลายทาง)', 'กรมการปกครอง · ผ่านแอป ThaID', 'ok', 'ย้ายบ้าน ต้องย้ายทะเบียนบ้านยังไง'],
+      ['จดทะเบียนสมรส', 'กรมการปกครอง · จองคิวออนไลน์', 'part', 'อยากจดทะเบียนสมรส ต้องทำยังไง'],
+      ['ทำหนังสือเดินทาง', 'กรมการกงสุล · จองคิวออนไลน์', 'part', 'อยากทำพาสปอร์ตครั้งแรก'],
+      ['ทำบัตรประชาชน / บัตรหาย', 'กรมการปกครอง', 'visit', 'บัตรประชาชนหาย ต้องทำยังไง'],
+      ['แจ้งเกิด', 'สำนักทะเบียนอำเภอ / เขต', 'visit', 'ลูกเพิ่งเกิด ต้องแจ้งเกิดที่ไหน'],
+      ['เปลี่ยนชื่อ-นามสกุล', 'กรมการปกครอง', 'visit', 'อยากเปลี่ยนชื่อ ต้องทำยังไง'],
+    ]],
+    ['รถและใบขับขี่', [
+      ['ชำระภาษีรถประจำปี', 'กรมการขนส่งทางบก', 'ok', 'ต่อภาษีรถออนไลน์ยังไง'],
+      ['ใบขับขี่สากล', 'กรมการขนส่งทางบก · ผ่านแอปเป๋าตัง', 'ok', 'ทำใบขับขี่สากลยังไง'],
+      ['ต่ออายุใบขับขี่', 'กรมการขนส่งทางบก · อบรมออนไลน์', 'part', 'ใบขับขี่จะหมดเดือนหน้า ต้องทำยังไง'],
+      ['ชำระค่าปรับใบสั่ง', 'สำนักงานตำรวจแห่งชาติ', 'ok', 'มีใบสั่งค้าง จ่ายออนไลน์ได้ไหม'],
+      ['โอนรถ / เปลี่ยนชื่อเจ้าของ', 'กรมการขนส่งทางบก', 'visit', 'ขายรถ ต้องโอนรถยังไง'],
+    ]],
+    ['ภาษีและการเงิน', [
+      ['ยื่นภาษีเงินได้บุคคลธรรมดา', 'กรมสรรพากร · e-Filing', 'ok', 'ยื่นภาษีเงินได้ปีนี้ออนไลน์ยังไง'],
+      ['ติดตามการคืนภาษี', 'กรมสรรพากร', 'ok', 'เช็กเงินคืนภาษียังไง'],
+      ['ชำระหนี้ กยศ.', 'กองทุนเงินให้กู้ยืมเพื่อการศึกษา', 'ok', 'จ่ายหนี้ กยศ. ออนไลน์ยังไง'],
+      ['ภาษีที่ดินและสิ่งปลูกสร้าง', 'องค์กรปกครองส่วนท้องถิ่น · แล้วแต่พื้นที่', 'part', 'จ่ายภาษีที่ดินที่ไหน'],
+    ]],
+    ['สวัสดิการและสุขภาพ', [
+      ['ขึ้นทะเบียนว่างงาน', 'สำนักงานประกันสังคม', 'ok', 'เพิ่งตกงาน ขอเงินประกันสังคมกรณีว่างงานได้ไหม'],
+      ['เปลี่ยนโรงพยาบาลประกันสังคม', 'สำนักงานประกันสังคม', 'ok', 'เปลี่ยนโรงพยาบาลประกันสังคมยังไง'],
+      ['ตรวจสิทธิบัตรทอง', 'สปสช.', 'ok', 'เช็กสิทธิบัตรทองยังไง'],
+      ['ลงทะเบียนบัตรสวัสดิการแห่งรัฐ', 'กระทรวงการคลัง · เฉพาะช่วงเปิดรับ', 'ok', 'ลงทะเบียนบัตรสวัสดิการแห่งรัฐยังไง'],
+      ['เบี้ยยังชีพผู้สูงอายุ', 'องค์กรปกครองส่วนท้องถิ่น', 'visit', 'แม่อายุ 60 ลงทะเบียนเบี้ยผู้สูงอายุที่ไหน'],
+      ['ทำบัตรคนพิการ', 'กรมส่งเสริมและพัฒนาคุณภาพชีวิตคนพิการ', 'visit', 'ทำบัตรคนพิการต้องใช้อะไรบ้าง'],
+    ]],
+    ['ที่ดินและธุรกิจ', [
+      ['จดทะเบียนบริษัท', 'กรมพัฒนาธุรกิจการค้า', 'ok', 'จดทะเบียนบริษัทออนไลน์ยังไง'],
+      ['ตรวจข้อมูลแปลงที่ดิน', 'กรมที่ดิน', 'ok', 'เช็กข้อมูลโฉนดที่ดินยังไง'],
+      ['จองคิวสำนักงานที่ดิน', 'กรมที่ดิน', 'part', 'จองคิวสำนักงานที่ดินยังไง'],
+      ['โอน / จำนองที่ดิน', 'กรมที่ดิน', 'visit', 'จะโอนที่ดินให้ลูก ต้องทำยังไง'],
+    ]],
+  ];
+  const cats = document.getElementById('cats');
+  cats.innerHTML = SERVICES.map(([cat, rows], ci) => `
+    <section class="cat" aria-labelledby="cat${ci}"><h3 id="cat${ci}">${cat}</h3><ul class="rows">${rows.map(([n, a, s, q]) => `
+      <li data-s="${s}"><span class="name">${n}<span class="sub">${a}</span></span>
+        <span class="right">${badge(s)}<button type="button" class="ask-link" data-q="${esc(q)}">ถาม<svg class="i"><use href="#i-arrow"/></svg><span class="sr">เรื่อง${n}</span></button></span></li>`).join('')}</ul></section>`).join('');
+  const total = SERVICES.reduce((n, [, r]) => n + r.length, 0);
+  const count = document.getElementById('count');
+  const applyFilter = v => {
+    let shown = 0;
+    cats.querySelectorAll('.cat').forEach(c => {
+      let any = 0;
+      c.querySelectorAll('li').forEach(li => { const on = v === 'all' || li.dataset.s === v; li.hidden = !on; if (on) { any++; shown++; } });
+      c.hidden = !any;
+    });
+    count.textContent = v === 'all' ? `แสดง ${total} บริการที่ถามบ่อย จากคู่มือประชาชน 4,429 กระบวนงาน` : `แสดง ${shown} จาก ${total} บริการ`;
+  };
+  document.querySelectorAll('.filter input').forEach(r => r.addEventListener('change', () => applyFilter(r.value)));
+  applyFilter('all');
+
+  /* scripted answers (prototype) */
+  const ANS = [
+    { k: ['ใบขับขี่'], s: 'part', t: 'ต่ออายุใบขับขี่', a: 'กรมการขนส่งทางบก',
+      steps: [['อบรมออนไลน์ก่อน', 'ระบบ e-Learning ของกรมการขนส่งทางบก'], ['จองคิวสำนักงานขนส่ง', 'แอป DLT Smart Queue'], ['ไปทดสอบสายตาและปฏิกิริยา แล้วรับบัตรใหม่', 'สำนักงานขนส่งที่จองไว้']],
+      docs: ['บัตรประชาชนตัวจริง', 'ใบขับขี่เดิม', 'ใบรับรองแพทย์'], link: ['เว็บกรมการขนส่งทางบก', 'https://www.dlt.go.th'], tel: ['กรมการขนส่งทางบก', '1584'] },
+    { k: ['ไฟถนน', 'ถนน', 'หลุม', 'ร้องเรียน', 'แจ้ง', 'ขยะ', 'น้ำท่วม'], report: true },
+    { k: ['ย้าย', 'ทะเบียนบ้าน'], s: 'ok', t: 'ย้ายที่อยู่ (ย้ายปลายทาง)', a: 'กรมการปกครอง',
+      steps: [['ให้เจ้าบ้านปลายทางยินยอม', 'เจ้าบ้านยืนยันในแอป ThaID'], ['ยื่นคำขอย้ายในแอป ThaID', 'เมนูย้ายที่อยู่'], ['ตรวจผลในทะเบียนบ้านดิจิทัล', 'แอป ThaID']],
+      docs: ['แอป ThaID ที่ยืนยันตัวตนแล้ว', 'เลขรหัสประจำบ้านปลายทาง'], link: ['เว็บกรมการปกครอง', 'https://www.dopa.go.th'], tel: ['กรมการปกครอง', '1548'] },
+    { k: ['ภาษี'], s: 'ok', t: 'ยื่นภาษีเงินได้บุคคลธรรมดาออนไลน์', a: 'กรมสรรพากร',
+      steps: [['รวบรวมหนังสือรับรองการหักภาษี ณ ที่จ่าย และหลักฐานลดหย่อน', 'จากนายจ้างหรือผู้จ่ายเงิน'], ['เข้าระบบ e-Filing ด้วยบัญชีของคุณ', 'เข้าด้วย ThaID ได้'], ['ยื่นแบบ และผูกพร้อมเพย์กับเลขบัตรประชาชนเพื่อรับเงินคืน', 'กรมสรรพากร']],
+      docs: ['หนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ)', 'หลักฐานค่าลดหย่อน'], link: ['e-Filing กรมสรรพากร', 'https://efiling.rd.go.th'], tel: ['กรมสรรพากร', '1161'], note: 'OneGov ไม่คำนวณภาษีหรือยื่นแบบแทน' },
+    { k: ['ตกงาน', 'ว่างงาน', 'ประกันสังคม'], s: 'ok', t: 'ขอรับเงินทดแทนกรณีว่างงาน', a: 'สำนักงานประกันสังคม',
+      steps: [['ขึ้นทะเบียนผู้ว่างงานออนไลน์', 'ระบบของกรมการจัดหางาน'], ['รายงานตัวตามรอบที่กำหนด', 'ออนไลน์'], ['รับเงินทดแทนเข้าบัญชี', 'สำนักงานประกันสังคม']],
+      docs: ['บัตรประชาชน', 'สมุดบัญชีธนาคาร', 'หนังสือรับรองการออกจากงาน (ถ้ามี)'], link: ['เว็บสำนักงานประกันสังคม', 'https://www.sso.go.th'], tel: ['สำนักงานประกันสังคม', '1506'] },
+    { k: ['พาสปอร์ต', 'หนังสือเดินทาง'], s: 'part', t: 'ทำหนังสือเดินทางครั้งแรก', a: 'กรมการกงสุล',
+      steps: [['จองคิวสำนักงานหนังสือเดินทาง', 'ระบบจองคิวของกรมการกงสุล'], ['ไปยื่นคำร้อง ถ่ายรูป และเก็บลายนิ้วมือ', 'ด้วยตนเอง'], ['รับเล่มที่สำนักงาน หรือเลือกส่งไปรษณีย์', 'กรมการกงสุล']],
+      docs: ['บัตรประชาชนตัวจริง'], link: ['เว็บกรมการกงสุล', 'https://consular.mfa.go.th'], tel: null },
+  ];
+  const box = document.getElementById('answer');
+  const q = document.getElementById('q');
+  const hint = document.getElementById('qHint');
+  const defaultHint = hint.textContent;
+  const meta = a => `<div class="meta">
+      ${a.tel ? `<span>สอบถามหน่วยงาน: ${a.tel[0]} <b class="mono">${a.tel[1]}</b></span>` : `<span>สอบถามหน่วยงาน: ดูช่องทางติดต่อบนเว็บ${a.a}</span>`}
+      <span>แหล่งข้อมูล: คู่มือสำหรับประชาชน · ${a.a} · ตรวจล่าสุด: ยังไม่ตรวจ (ต้นแบบ)</span>
+      <span><a href="#" data-wrong>แจ้งว่าคำตอบไม่ถูกต้อง</a></span></div>`;
+  const render = a => {
+    if (a.report) return `<div class="card"><div class="card-head"><span class="agency">ดูเหมือนเป็นการแจ้งปัญหา</span></div>
+      <h3>แนบรูปและตำแหน่งเพิ่มอีกนิด</h3>
+      <p style="margin-top:var(--space-2xs);color:var(--color-ink-2)">OneGov จะเสนอหน่วยงานที่รับผิดชอบและช่องทางส่งเรื่อง ให้คุณตรวจก่อนกดยืนยัน</p>
+      <div class="card-actions"><a class="btn" href="#report">ดูขั้นตอนแจ้งปัญหา<svg class="i"><use href="#i-arrow"/></svg></a></div>
+      <div class="meta"><span>เรื่องด่วนที่เป็นอันตราย โทร <b class="mono">191</b> หรือ <b class="mono">1300</b> ก่อน</span></div></div>`;
+    if (!a.t) return `<div class="card"><div class="card-head"><span class="agency">ยังตอบเรื่องนี้ไม่ได้ในต้นแบบ</span></div>
+      <h3>ลองถามเรื่องตัวอย่าง หรือติดต่อหน่วยงานโดยตรง</h3>
+      <p style="margin-top:var(--space-2xs);color:var(--color-ink-2)">ต้นแบบนี้มีคำตอบเฉพาะบางเรื่อง ระบบจริงจะค้นจากคู่มือประชาชน 4,429 กระบวนงาน และถามกลับเมื่อข้อมูลไม่พอ</p>
+      <div class="card-actions"><a class="btn secondary" href="https://www.info.go.th" target="_blank" rel="noopener">ค้นใน info.go.th<svg class="i"><use href="#i-out"/></svg></a></div>
+      <div class="meta"><span>ไม่แน่ใจว่าต้องติดต่อใคร: ศูนย์รับเรื่องร้องเรียน <b class="mono">1111</b></span></div></div>`;
+    return `<div class="card"><div class="card-head"><span class="agency">${a.a}</span>${badge(a.s)}</div>
+      <h3>${a.t}</h3>
+      <ol class="steps">${a.steps.map(s => `<li><span>${s[0]}<small>${s[1]}</small></span></li>`).join('')}</ol>
+      <div class="docs"><h4>เตรียมเอกสาร</h4>${a.docs.map(d => `<label><input type="checkbox"> ${d}</label>`).join('')}</div>
+      ${a.note ? `<p class="hint">${a.note}</p>` : ''}
+      <div class="card-actions"><a class="btn" href="${a.link[1]}" target="_blank" rel="noopener">${a.link[0]}<svg class="i"><use href="#i-out"/></svg></a>
+        <button type="button" class="btn secondary" data-remind><svg class="i"><use href="#i-bell"/></svg>ตั้งเตือน</button></div>
+      ${meta(a)}</div>`;
+  };
+  const ask = text => {
+    text = text.trim();
+    if (!text) { hint.textContent = 'พิมพ์เรื่องที่ต้องการถามก่อนกด “ถาม”'; hint.classList.add('err'); q.focus(); return; }
+    hint.textContent = defaultHint; hint.classList.remove('err');
+    const a = ANS.find(x => x.k.some(k => text.includes(k))) || {};
+    box.innerHTML = `<p class="q-echo">คุณถาม: <q>${esc(text)}</q></p>` + render(a);
+  };
+  document.getElementById('askForm').addEventListener('submit', e => { e.preventDefault(); ask(q.value); });
+  q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(q.value); } });
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-q]');
+    if (t) { q.value = t.dataset.q; ask(t.dataset.q); document.getElementById('ask').scrollIntoView({ block: 'start' }); return; }
+    const x = e.target.closest('[data-extra]');
+    if (x) { hint.textContent = `${x.dataset.extra}ยังไม่เปิดใช้ในต้นแบบนี้`; hint.classList.remove('err'); return; }
+    const r = e.target.closest('[data-remind]');
+    if (r) { r.outerHTML = '<span class="hint">ระบบจริงจะให้ยืนยันตัวตนก่อนตั้งเตือน (ยังไม่เปิดใช้ในต้นแบบ)</span>'; return; }
+    const w = e.target.closest('[data-wrong]');
+    if (w) { e.preventDefault(); w.replaceWith(Object.assign(document.createElement('span'), { textContent: 'ขอบคุณ บันทึกไว้ให้ทีมตรวจแล้ว (ตัวอย่าง)' })); }
+  });
+
+  /* report confirm */
+  document.getElementById('rptSend').addEventListener('click', () => {
+    document.getElementById('rptActions').outerHTML = '<p class="sent" role="status">ส่งเรื่องแล้ว (ตัวอย่าง) เลขอ้างอิงจริงจะมาจาก Traffy Fondue</p>';
+  });
+})();
+</script>
+</body>
+</html>

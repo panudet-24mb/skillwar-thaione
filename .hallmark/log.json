@@ -1,0 +1,26 @@
+[
+  {
+    "date": "2026-11-20",
+    "macrostructure": "Marquee Hero (chat-led) + story steps + assistant tabs + catalogue",
+    "theme": "custom",
+    "theme_axes": "light / rounded-geometric sans (Anuphan) / cool-chromatic (blue 264 + pastels)",
+    "vibe": "bright, friendly, pastel, rainbow glow, public service",
+    "nav": "N5 Floating pill",
+    "footer": "Ft5 Statement",
+    "enrichment": "none (CSS-only pastel fan)",
+    "studied": "woowey.ai (structure + mood only)",
+    "brief": "OneGov v3 · user asked to keep woowey.ai concept, bright",
+    "motion": "hero line rise+unblur · highlighter draw · chip cascade · press 0.96 · scroll reveal once · View Transitions (tab pill, filter tiles) · success check draw · FAQ height · reduced-motion fades"
+  },
+  {
+    "date": "2026-11-20",
+    "macrostructure": "Index-First",
+    "theme": "custom",
+    "theme_axes": "light / classical-serif (Noto Serif Thai) / cool (navy 258)",
+    "vibe": "Thai public notice, paper, navy ink, plain",
+    "nav": "N6 Masthead",
+    "footer": "Ft4 Dense colophon",
+    "enrichment": "none",
+    "brief": "OneGov · Thai government services AI hub concept (redesign of v1)"
+  }
+]
