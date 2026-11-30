@@ -189,6 +189,13 @@ export default function KioskPage() {
     const events = ["pointerdown", "keydown", "input", "wheel"] as const;
     events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
     const timer = window.setInterval(() => {
+      // Next keeps this page alive in the background after the user leaves /avatar.
+      // Only the visible kiosk may time out; otherwise it signed the user out of
+      // /profile and other pages about 80 s after they logged in there.
+      if (!window.location.pathname.startsWith("/avatar") || document.hidden) {
+        lastActivity.current = Date.now();
+        return;
+      }
       const busy = stack.length > 1 || !!user;
       if (!busy) return;
       const idleFor = Date.now() - lastActivity.current;

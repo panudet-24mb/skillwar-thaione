@@ -42,9 +42,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <a href="#main" className="skip">
           ข้ามไปยังเนื้อหาหลัก
         </a>
-        <p className="notice" role="note">
-          <b>ระบบสาธิต</b> ยังไม่ใช่เว็บไซต์ทางราชการ การเข้าสู่ระบบใช้เบอร์โทรอย่างเดียว ยังไม่มี OTP
-        </p>
         <Suspense
           fallback={
             <header className="nav">
