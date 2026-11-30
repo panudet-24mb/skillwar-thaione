@@ -1,0 +1,110 @@
+/* Copied from mockup/tokens.css (design tokens, FR7.1). Keep in sync with the mockup.
+ * Hallmark · tokens · genre: playful · theme: custom (vibe: "bright, friendly, pastel, rainbow glow, public service")
+ * axes: light / rounded-geometric sans (Anuphan) / cool-chromatic (blue 264 + pastel family)
+ * contrast measured on --color-paper unless noted */
+:root{
+  --color-paper:     oklch(99% 0.004 260);    /* #fafcff */
+  --color-surface:   oklch(100% 0 0 / 0.92);
+  --color-ink:       oklch(22% 0.04 265);     /* 16.9:1 */
+  --color-ink-2:     oklch(46% 0.03 265);     /* 6.9:1, ≥6:1 on every pastel */
+  --color-rule:      oklch(91% 0.012 265);
+  --color-rule-strong: oklch(46% 0.03 265);
+  --color-blue:      oklch(50% 0.21 264);     /* 6.2:1, links + primary */
+  --color-blue-2:    oklch(42% 0.2 264);
+  --color-on-dark:   oklch(99% 0.004 260);
+  --color-dark:      oklch(22% 0.04 265);
+  --color-dark-2:    oklch(30% 0.045 265);
+  --color-focus:     oklch(50% 0.21 264);
+  --color-highlight: oklch(92% 0.12 100);     /* marker behind a headline word */
+
+  /* pastel family — card fills, ink-2 stays ≥ 6:1 on all */
+  --pastel-lilac: oklch(95% 0.035 295);
+  --pastel-pink:  oklch(95% 0.035 350);
+  --pastel-mint:  oklch(95% 0.045 170);
+  --pastel-lemon: oklch(97% 0.06 105);
+  --pastel-sky:   oklch(95% 0.035 230);
+  --pastel-peach: oklch(95% 0.04 55);
+  /* icon chip ink per pastel */
+  --tone-lilac: oklch(48% 0.17 295);
+  --tone-pink:  oklch(50% 0.17 355);
+  --tone-mint:  oklch(46% 0.1 170);
+  --tone-lemon: oklch(48% 0.1 95);
+  --tone-sky:   oklch(48% 0.13 235);
+  --tone-peach: oklch(52% 0.15 45);
+
+  /* the brand glow — only decorative, never behind text */
+  --glow-stops: oklch(62% 0.2 264), oklch(66% 0.2 300), oklch(72% 0.17 350), oklch(80% 0.15 60), oklch(86% 0.17 120), oklch(78% 0.12 185), oklch(62% 0.2 264);
+
+  /* v5 · cards: white surface, colour only in the category icon chip (replaces pastel fills) */
+  --color-card: oklch(100% 0 0);
+  --cat-violet: oklch(52% 0.19 295); --cat-violet-bg: oklch(96% 0.03 295);
+  --cat-blue:   oklch(52% 0.19 258); --cat-blue-bg:   oklch(96% 0.03 250);
+  --cat-green:  oklch(50% 0.12 160); --cat-green-bg:  oklch(96% 0.04 160);
+  --cat-amber:  oklch(58% 0.14 70);  --cat-amber-bg:  oklch(96% 0.05 85);
+  --cat-rose:   oklch(54% 0.19 0);   --cat-rose-bg:   oklch(96% 0.03 355);
+  --cat-orange: oklch(58% 0.16 45);  --cat-orange-bg: oklch(96% 0.035 55);
+  --cat-teal:   oklch(52% 0.1 205);  --cat-teal-bg:   oklch(96% 0.03 205);
+  /* v5 · highlighter marker */
+  --marker:   oklch(91% 0.17 103);
+  --marker-2: oklch(87% 0.16 88);
+  /* v5 · Three.js ribbon palette (read by the hero WebGL scene) */
+  --gl-1: oklch(70% 0.17 264);
+  --gl-2: oklch(74% 0.16 300);
+  --gl-3: oklch(80% 0.13 350);
+  --gl-4: oklch(86% 0.11 60);
+  --gl-5: oklch(92% 0.13 105);
+  --gl-6: oklch(84% 0.11 175);
+
+  /* v6 · mascot "น้องวัน" (3D elephant + SVG fallback) */
+  --buddy-skin:  oklch(82% 0.07 272);
+  --buddy-skin-2: oklch(74% 0.08 272);
+  --buddy-ear:   oklch(86% 0.07 350);
+  --buddy-cheek: oklch(78% 0.12 8);
+  --buddy-eye:   oklch(22% 0.04 270);
+  --buddy-mouth: oklch(52% 0.13 10);
+
+  /* status — ink on bg ≥ 5.3:1 */
+  --color-ok:       oklch(46% 0.12 150);
+  --color-ok-bg:    oklch(94% 0.06 150);
+  --color-part:     oklch(50% 0.12 60);
+  --color-part-bg:  oklch(95% 0.06 85);
+  --color-visit:    oklch(42% 0.03 265);
+  --color-visit-bg: oklch(93% 0.012 265);
+  --color-danger:   oklch(50% 0.18 28);
+  --color-sos-bg:   oklch(95% 0.04 28);
+
+  --font-display: "Anuphan", "IBM Plex Sans Thai Looped", system-ui, sans-serif;
+  --font-body:    "IBM Plex Sans Thai Looped", "IBM Plex Sans Thai", system-ui, sans-serif;
+  --font-mono:    "IBM Plex Mono", ui-monospace, monospace;
+
+  --fs-root: 112.5%;   /* follows the user's browser setting */
+  --text-xs: 0.82rem; --text-sm: 0.92rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.5rem;
+  --text-2xl: clamp(1.75rem, 3.6vw, 2.6rem);
+  --text-display: clamp(2.2rem, 6vw, 4.2rem);
+
+  --space-3xs: 0.25rem; --space-2xs: 0.5rem; --space-xs: 0.75rem; --space-sm: 1rem; --space-md: 1.5rem;
+  --space-lg: 2rem; --space-xl: 3rem; --space-2xl: 5rem; --space-3xl: 7rem;
+
+  --radius-sm: 10px; --radius-md: 18px; --radius-lg: 28px; --radius-pill: 999px;
+  --tap: 44px;
+  --measure: 38rem;
+
+  --shadow-card: 0 1px 0 oklch(100% 0 0 / 0.8) inset, 0 18px 40px -24px oklch(30% 0.08 265 / 0.35);
+  --shadow-btn: inset 0 1px 0 oklch(100% 0 0 / 0.25), inset 0 -2px 0 oklch(0% 0 0 / 0.2), 0 8px 18px -8px oklch(42% 0.2 264 / 0.6);
+
+  /* motion — transitions.dev scale (transitions-polish) + Emil Kowalski curves (animate / emil-design-eng) */
+  --duration-stagger: 40ms;   /* per-item offset */
+  --duration-micro: 80ms;     /* intent delay, large stagger */
+  --duration-quick: 150ms;    /* close, text swap, press release */
+  --duration-fast: 250ms;     /* open, tabs sliding, icon swap */
+  --duration-medium: 350ms;   /* panel close */
+  --duration-slow: 400ms;     /* panel open, content reveal */
+  --duration-very-slow: 500ms;/* emphasis, text reveal, success check */
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);   /* surfaces open/close, slides */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);          /* strong ease-out for UI */
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);      /* on-screen movement, morphs */
+  --distance-micro: 4px; --distance-base: 8px; --distance-medium: 12px; --distance-large: 30px;
+  --scale-press: 0.96; --scale-medium: 0.97; --scale-small: 0.98;
+  --blur-small: 2px; --blur-medium: 3px; --blur-large: 8px;
+  --dur-short: var(--duration-quick); --dur-med: var(--duration-fast); --dur-long: var(--duration-slow);
+}
