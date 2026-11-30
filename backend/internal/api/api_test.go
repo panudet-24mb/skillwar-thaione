@@ -30,6 +30,7 @@ type memStore struct {
 	requests    map[int64]model.RequestDetail
 	obs         []model.CCTVObservation
 	chat        []model.ChatMessage
+	alertsData  memAlerts
 }
 
 func newMemStore() *memStore {

@@ -8,13 +8,13 @@ import (
 	"thaione/backend/internal/model"
 )
 
-const cctvColumns = `id, camera_id, location_name, lat, lng, observed_at, vehicle_count, person_count, congestion_level, events, received_at`
+const cctvColumns = `id, camera_id, location_name, lat, lng, observed_at, vehicle_count, person_count, congestion_level, events, source, received_at`
 
 func scanObservation(row interface{ Scan(...any) error }) (model.CCTVObservation, error) {
 	var o model.CCTVObservation
 	var raw []byte
 	err := row.Scan(&o.ID, &o.CameraID, &o.LocationName, &o.Lat, &o.Lng, &o.ObservedAt,
-		&o.VehicleCount, &o.PersonCount, &o.CongestionLevel, &raw, &o.ReceivedAt)
+		&o.VehicleCount, &o.PersonCount, &o.CongestionLevel, &raw, &o.Source, &o.ReceivedAt)
 	if err != nil {
 		return o, err
 	}
@@ -32,15 +32,18 @@ func (s *Store) InsertObservation(ctx context.Context, o model.CCTVObservation) 
 	if o.Events == nil {
 		o.Events = []model.CCTVEvent{}
 	}
+	if o.Source == "" {
+		o.Source = model.SourceIngest
+	}
 	events, err := json.Marshal(o.Events)
 	if err != nil {
 		return o, fmt.Errorf("encode cctv events: %w", err)
 	}
 	row := s.pool.QueryRow(ctx, `
-		INSERT INTO cctv_observations (camera_id, location_name, lat, lng, observed_at, vehicle_count, person_count, congestion_level, events)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO cctv_observations (camera_id, location_name, lat, lng, observed_at, vehicle_count, person_count, congestion_level, events, source)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING `+cctvColumns,
-		o.CameraID, o.LocationName, o.Lat, o.Lng, o.ObservedAt, o.VehicleCount, o.PersonCount, o.CongestionLevel, events)
+		o.CameraID, o.LocationName, o.Lat, o.Lng, o.ObservedAt, o.VehicleCount, o.PersonCount, o.CongestionLevel, events, o.Source)
 	saved, err := scanObservation(row)
 	if err != nil {
 		return saved, fmt.Errorf("insert cctv observation: %w", err)

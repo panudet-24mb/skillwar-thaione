@@ -28,6 +28,14 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if checks["db"] != "ok" || checks["ai"] != "ok" {
 		status, code = "degraded", http.StatusServiceUnavailable
 	}
+	// cctv_ai is reported but does not fail the check: chat degrades to DB observations.
+	checks["cctv_ai"] = "disabled"
+	if s.CCTV != nil {
+		checks["cctv_ai"] = "ok"
+		if err := s.CCTV.Check(ctx); err != nil {
+			checks["cctv_ai"] = "error: " + err.Error()
+		}
+	}
 	writeJSON(w, code, map[string]any{"status": status, "checks": checks})
 }
 

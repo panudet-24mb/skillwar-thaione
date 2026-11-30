@@ -46,6 +46,11 @@ func (s *Server) handleCreateObservation(w http.ResponseWriter, r *http.Request)
 		s.writeError(w, r, err)
 		return
 	}
+	if s.Alerts != nil {
+		if created := s.Alerts.OnObservation(r.Context(), saved); len(created) > 0 {
+			s.log.Info("alerts from cctv ingest", "camera", saved.CameraID, "level", saved.CongestionLevel, "created", len(created))
+		}
+	}
 	writeJSON(w, http.StatusCreated, saved)
 }
 

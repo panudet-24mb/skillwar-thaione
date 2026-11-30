@@ -113,6 +113,27 @@ func systemText(req chatRequest) string {
 	return b.String()
 }
 
+// lastChat is the last streaming (answer) request; classify calls are non-streaming.
+func lastChat(t *testing.T, f *fakeOllama) chatRequest {
+	t.Helper()
+	for i := len(f.requests) - 1; i >= 0; i-- {
+		if f.requests[i].Stream {
+			return f.requests[i]
+		}
+	}
+	t.Fatal("no streaming chat request was sent")
+	return chatRequest{}
+}
+
+func findEvent(events []recorded, name string) (recorded, bool) {
+	for _, e := range events {
+		if e.event == name {
+			return e, true
+		}
+	}
+	return recorded{}, false
+}
+
 var idCardEntry = model.HandbookEntry{ID: "h1", ProcedureName: "การขอมีบัตรประจำตัวประชาชนใหม่กรณีบัตรเดิมหมดอายุ", Agency: "กรมการปกครอง", Ministry: "กระทรวงมหาดไทย", Days: 1, Fee: 100, DocCount: 2, Criteria: "ยื่นภายใน 60 วัน"}
 
 func TestRunGroundsAnswerInHandbookAndStreamsTokens(t *testing.T) {
@@ -121,11 +142,15 @@ func TestRunGroundsAnswerInHandbookAndStreamsTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if events[0].event != "sources" || !strings.Contains(events[0].data, `"id":"h1"`) {
-		t.Fatalf("first event = %+v, want sources with h1", events[0])
+	sourcesEvent, _ := findEvent(events, "sources")
+	if !strings.Contains(sourcesEvent.data, `"id":"h1"`) {
+		t.Fatalf("sources event = %+v, want h1", sourcesEvent)
 	}
 	if out.Answer != "ต่ออายุบัตรได้ที่สำนักงานเขต" || len(out.Sources) != 1 {
 		t.Errorf("output = %+v", out)
+	}
+	if len(fake.requests) != 1 {
+		t.Errorf("model calls = %d, want 1 (keyword classify skips the model)", len(fake.requests))
 	}
 	sys := systemText(fake.requests[0])
 	for _, want := range []string{"[S1] กระบวนงาน: การขอมีบัตรประจำตัวประชาชนใหม่กรณีบัตรเดิมหมดอายุ", "ค่าธรรมเนียม: 100 บาท", "ที่มา:", "1111"} {
@@ -142,15 +167,16 @@ func TestRunGroundsAnswerInHandbookAndStreamsTokens(t *testing.T) {
 }
 
 func TestRunWithoutHandbookMatchTellsModelToSayUnsure(t *testing.T) {
-	fake := &fakeOllama{replies: []string{textReply("ไม่แน่ใจ โปรดโทร 1111")}}
+	fake := &fakeOllama{replies: []string{`{"message":{"role":"assistant","content":"{\"intents\":[\"general\"],\"place\":\"\"}"},"done":true}`, textReply("ไม่แน่ใจ โปรดโทร 1111")}}
 	events, out, err := run(t, fake, fakeKnowledge{}, Input{Message: "สูตรต้มยำกุ้ง"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if events[0].data != `{"sources":[]}` || len(out.Sources) != 0 {
-		t.Errorf("sources = %s", events[0].data)
+	sourcesEvent, _ := findEvent(events, "sources")
+	if sourcesEvent.data != `{"sources":[]}` || len(out.Sources) != 0 {
+		t.Errorf("sources = %s", sourcesEvent.data)
 	}
-	if !strings.Contains(systemText(fake.requests[0]), "ไม่พบข้อมูลที่เกี่ยวข้อง") {
+	if !strings.Contains(systemText(lastChat(t, fake)), "ไม่พบข้อมูลที่เกี่ยวข้อง") {
 		t.Error("system prompt does not say no handbook data was found")
 	}
 }
@@ -162,11 +188,12 @@ func TestRunAttachesCCTVOnlyForTrafficQuestions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if events[1].event != "cctv" || !strings.Contains(events[1].data, "BKK-01") {
-		t.Fatalf("second event = %+v, want cctv", events[1])
+	cctvEvent, ok := findEvent(events, "cctv")
+	if !ok || !strings.Contains(cctvEvent.data, "BKK-01") || !strings.Contains(cctvEvent.data, `"cameras":[]`) {
+		t.Fatalf("cctv event = %+v, want BKK-01 observation and no live cameras", cctvEvent)
 	}
-	if sys := systemText(fake.requests[0]); !strings.Contains(sys, "กล้อง BKK-01 จุด แยกศาลาแดง เวลา 2026-11-30 10:15") {
-		t.Errorf("CCTV context missing camera and Bangkok time:\n%s", sys)
+	if sys := systemText(lastChat(t, fake)); !strings.Contains(sys, "กล้อง BKK-01 จุด แยกศาลาแดง เวลา 2026-11-30 10:15") || !strings.Contains(sys, "กล้องสด (cctv-ai) ใช้งานไม่ได้") {
+		t.Errorf("CCTV context missing camera, Bangkok time or the live-camera notice:\n%s", sys)
 	}
 	events, _, _ = run(t, fake, fakeKnowledge{obs: obs}, Input{Message: "สวัสดีครับ"})
 	for _, e := range events {

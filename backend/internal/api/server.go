@@ -33,6 +33,11 @@ type Store interface {
 	GetRequest(ctx context.Context, id int64) (model.RequestDetail, error)
 	ListAdminRequests(ctx context.Context, status string) ([]model.AdminRequest, error)
 	UpdateRequestStatus(ctx context.Context, id, staffID int64, to, note string, now time.Time) (model.Request, error)
+	CreateSubscription(ctx context.Context, userID int64, place, cameraKey string) (model.AlertSubscription, error)
+	ListSubscriptions(ctx context.Context, userID int64) ([]model.AlertSubscription, error)
+	DeleteSubscription(ctx context.Context, userID, id int64) error
+	ListAlerts(ctx context.Context, userID *int64, limit int) ([]model.Alert, error)
+	MarkAlertRead(ctx context.Context, userID, id int64) error
 }
 
 // Assistant answers chat turns.
@@ -50,6 +55,8 @@ type Deps struct {
 	Store      Store
 	Assistant  Assistant
 	AIHealth   HealthChecker
+	CCTV       CCTVService  // optional: frames, subscriptions and the cctv_ai health check
+	Alerts     AlertService // optional: alert watcher
 	Tokens     *auth.Issuer
 	CCTVAPIKey string
 	WebOrigins []string
@@ -84,6 +91,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"/chat/history", s.withUser(s.handleChatHistory))
 	mux.HandleFunc("POST "+p+"/cctv/observations", s.handleCreateObservation)
 	mux.HandleFunc("GET "+p+"/cctv/observations/latest", s.handleLatestObservations)
+	mux.HandleFunc("GET "+p+"/cctv/frames/{key}", s.handleFrame)
+	mux.HandleFunc("GET "+p+"/alerts", s.handleListAlerts)
+	mux.HandleFunc("POST "+p+"/alerts/subscriptions", s.withUser(s.handleCreateSubscription))
+	mux.HandleFunc("GET "+p+"/alerts/subscriptions", s.withUser(s.handleListSubscriptions))
+	mux.HandleFunc("DELETE "+p+"/alerts/subscriptions/{id}", s.withUser(s.handleDeleteSubscription))
+	mux.HandleFunc("POST "+p+"/alerts/{id}/read", s.withUser(s.handleReadAlert))
+	mux.HandleFunc("GET "+p+"/admin/alerts/run", s.withStaff(s.handleAdminRunAlerts))
 	mux.HandleFunc("GET "+p+"/forms", s.handleListForms)
 	mux.HandleFunc("GET "+p+"/forms/{id}", s.handleGetForm)
 	mux.HandleFunc("POST "+p+"/submissions", s.withUser(s.handleCreateSubmission))
@@ -108,7 +122,7 @@ func (s *Server) cors(next http.Handler) http.Handler {
 			h := w.Header()
 			h.Set("Access-Control-Allow-Origin", origin)
 			h.Set("Vary", "Origin")
-			h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+			h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-API-Key")
 			h.Set("Access-Control-Max-Age", "600")
 		}
