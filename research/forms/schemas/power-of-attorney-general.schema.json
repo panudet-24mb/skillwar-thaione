@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "thaione/forms/power-of-attorney-general",
+  "title": "หนังสือมอบอำนาจทั่วไป",
+  "description": "ช่องกรอกตามหนังสือมอบอำนาจทั่วไปฉบับที่ผู้ใช้ส่งมา (มีพยาน 1 คน และช่องเรื่อง) ทุกช่องเป็น null ได้ เมื่อผู้ใช้ยังไม่ได้ให้ข้อมูล",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["form_id", "fields", "missing"],
+  "properties": {
+    "form_id": { "const": "power-of-attorney-general" },
+    "fields": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["written_at", "date", "subject", "grantor", "grantee", "authority_text", "signer_names"],
+      "properties": {
+        "written_at": { "type": ["string", "null"], "maxLength": 80, "description": "เขียนที่" },
+        "date": { "$ref": "#/$defs/thai_date" },
+        "subject": { "type": ["string", "null"], "maxLength": 80, "description": "เรื่อง" },
+        "grantor": { "$ref": "#/$defs/person", "description": "ผู้มอบอำนาจ (ข้าพเจ้า)" },
+        "grantee": { "$ref": "#/$defs/person", "description": "ผู้รับมอบอำนาจ" },
+        "authority_text": { "type": ["string", "null"], "maxLength": 300, "description": "เป็นผู้มีอำนาจจัดการ ... แทนข้าพเจ้าจนเสร็จการ (ฟอร์มมีพื้นที่ 1 บรรทัด)" },
+        "signer_names": {
+          "type": "object",
+          "description": "ชื่อตัวบรรจงในวงเล็บใต้ลายมือชื่อ ลายมือชื่อหรือลายนิ้วมือทุกคนทำเอง",
+          "additionalProperties": false,
+          "required": ["grantor", "grantee", "witness"],
+          "properties": {
+            "grantor": { "type": ["string", "null"], "maxLength": 80 },
+            "grantee": { "type": ["string", "null"], "maxLength": 80 },
+            "witness": { "type": ["string", "null"], "maxLength": 80 }
+          }
+        }
+      }
+    },
+    "missing": { "$ref": "#/$defs/missing" }
+  },
+  "$defs": {
+    "person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["full_name", "age", "ethnicity", "nationality", "house_no", "moo", "khwaeng_or_tambon", "khet_or_amphoe", "province", "phone"],
+      "properties": {
+        "full_name": { "type": ["string", "null"], "maxLength": 80 },
+        "age": { "type": ["integer", "null"], "minimum": 0, "maximum": 130 },
+        "ethnicity": { "type": ["string", "null"], "maxLength": 30, "description": "เชื้อชาติ" },
+        "nationality": { "type": ["string", "null"], "maxLength": 30, "description": "สัญชาติ" },
+        "house_no": { "type": ["string", "null"], "maxLength": 20 },
+        "moo": { "type": ["string", "null"], "maxLength": 10 },
+        "khwaeng_or_tambon": { "type": ["string", "null"], "maxLength": 60, "description": "แขวง/ตำบล" },
+        "khet_or_amphoe": { "type": ["string", "null"], "maxLength": 60, "description": "เขต/อำเภอ" },
+        "province": { "type": ["string", "null"], "maxLength": 60 },
+        "phone": { "type": ["string", "null"], "pattern": "^0[0-9]{8,9}$" }
+      }
+    },
+    "thai_date": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["day", "month", "year_be"],
+      "properties": {
+        "day": { "type": ["integer", "null"], "minimum": 1, "maximum": 31 },
+        "month": { "enum": ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม", null] },
+        "year_be": { "type": ["integer", "null"], "minimum": 2400, "maximum": 2700, "description": "ปี พ.ศ." }
+      }
+    },
+    "missing": {
+      "type": "array",
+      "description": "path ของช่องที่ยังว่าง เช่น fields.grantee.full_name ใช้ถามผู้ใช้ต่อ",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    }
+  }
+}

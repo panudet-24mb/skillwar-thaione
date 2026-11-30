@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "thaione/forms/general-petition",
+  "title": "แบบคำร้องทั่วไป",
+  "description": "ช่องกรอกตามแบบคำร้องทั่วไปฉบับที่ผู้ใช้ส่งมา (หน้าเดียว) ทุกช่องเป็น null ได้ เมื่อผู้ใช้ยังไม่ได้ให้ข้อมูล",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["form_id", "fields", "missing"],
+  "properties": {
+    "form_id": { "const": "general-petition" },
+    "fields": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["written_at", "date", "subject", "addressee", "applicant", "address", "phone_home", "phone_mobile", "request_text", "signer_name"],
+      "properties": {
+        "written_at": { "type": ["string", "null"], "maxLength": 80, "description": "เขียนที่ เช่น ชื่อสำนักงานเขต" },
+        "date": { "$ref": "#/$defs/thai_date" },
+        "subject": { "type": ["string", "null"], "maxLength": 80, "description": "เรื่อง" },
+        "addressee": { "type": ["string", "null"], "maxLength": 80, "description": "เรียน เช่น ผู้อำนวยการเขต" },
+        "applicant": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "full_name", "national_id", "age"],
+          "properties": {
+            "title": { "enum": ["นาย", "นาง", "นางสาว", null], "description": "คำนำหน้า (ฟอร์มมีให้เลือก 3 แบบ)" },
+            "full_name": { "type": ["string", "null"], "maxLength": 80 },
+            "national_id": { "type": ["string", "null"], "pattern": "^[0-9]{13}$", "description": "เลขประจำตัวประชาชน 13 หลัก ตรวจ checksum ฝั่งโค้ด" },
+            "age": { "type": ["integer", "null"], "minimum": 0, "maximum": 130 }
+          }
+        },
+        "address": {
+          "type": "object",
+          "description": "ภูมิลำเนาปัจจุบัน ฟอร์มพิมพ์ว่า ตำบล/อำเภอ ในกรุงเทพฯ ให้ใส่แขวง/เขต ในช่องเดียวกัน",
+          "additionalProperties": false,
+          "required": ["house_no", "moo", "tambon_or_khwaeng", "amphoe_or_khet", "province"],
+          "properties": {
+            "house_no": { "type": ["string", "null"], "maxLength": 20 },
+            "moo": { "type": ["string", "null"], "maxLength": 10 },
+            "tambon_or_khwaeng": { "type": ["string", "null"], "maxLength": 60 },
+            "amphoe_or_khet": { "type": ["string", "null"], "maxLength": 60 },
+            "province": { "type": ["string", "null"], "maxLength": 60 }
+          }
+        },
+        "phone_home": { "$ref": "#/$defs/phone" },
+        "phone_mobile": { "$ref": "#/$defs/phone" },
+        "request_text": { "type": ["string", "null"], "maxLength": 600, "description": "ข้าพเจ้ามีความประสงค์ (ฟอร์มมีพื้นที่ 4 บรรทัด)" },
+        "signer_name": { "type": ["string", "null"], "maxLength": 80, "description": "ชื่อในวงเล็บใต้ลายมือชื่อผู้ยื่นคำร้อง ลายมือชื่อผู้ใช้เซ็นเอง" }
+      }
+    },
+    "missing": { "$ref": "#/$defs/missing" }
+  },
+  "$defs": {
+    "thai_date": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["day", "month", "year_be"],
+      "properties": {
+        "day": { "type": ["integer", "null"], "minimum": 1, "maximum": 31 },
+        "month": { "enum": ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม", null] },
+        "year_be": { "type": ["integer", "null"], "minimum": 2400, "maximum": 2700, "description": "ปี พ.ศ." }
+      }
+    },
+    "phone": { "type": ["string", "null"], "pattern": "^0[0-9]{8,9}$" },
+    "missing": {
+      "type": "array",
+      "description": "path ของช่องที่ยังว่าง เช่น fields.applicant.national_id ใช้ถามผู้ใช้ต่อ",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    }
+  }
+}
