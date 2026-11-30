@@ -43,8 +43,15 @@ var documentTemplate = template.Must(template.New("doc").Funcs(template.FuncMap{
 // RenderDocument renders a printable HTML page laid out like the paper form (FR5.4).
 // html/template escapes every user value.
 func RenderDocument(t model.FormTemplate, s model.Submission) ([]byte, error) {
+	data := model.FormData{}
+	for _, f := range t.Fields {
+		data[f.Key] = "" // every key must exist for the template's typed helpers
+	}
+	for k, v := range s.Data {
+		data[k] = v
+	}
 	view := documentView{
-		Title: t.Title, Code: t.Code, D: s.Data, Fields: t.Fields, ID: s.ID,
+		Title: t.Title, Code: t.Code, D: data, Fields: t.Fields, ID: s.ID,
 		Submitted: s.CreatedAt.In(bangkokLocation()).Format("2006-01-02 15:04"),
 	}
 	var buf bytes.Buffer
