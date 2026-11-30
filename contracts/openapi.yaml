@@ -1,0 +1,572 @@
+openapi: 3.1.0
+info:
+  title: ThaiOne Core API
+  version: 1.0.0
+  description: |
+    API กลางของ ThaiOne สำหรับทีม Web, Kiosk และ CCTV AI
+    - Base URL: `http://localhost:8080/api/v1`
+    - Error ทุกตัวเป็น JSON `{ "code": "...", "message": "..." }` (บางตัวมี `field` บอกช่องที่ผิด)
+    - Auth: `Authorization: Bearer <jwt>` ได้จาก `POST /auth/login` (อายุ 12 ชั่วโมง)
+    - ระบบ CCTV ใช้ header `X-API-Key`
+    - ID ทุกตัวเป็น integer ยกเว้น handbook source `id` (UUID string) และ `session_id` (string)
+servers:
+  - url: http://localhost:8080/api/v1
+tags:
+  - name: system
+  - name: auth
+  - name: chat
+  - name: cctv
+  - name: forms
+  - name: requests
+  - name: admin
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    cctvKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  responses:
+    BadRequest:
+      description: ข้อมูลเข้าไม่ถูกต้อง
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: validation_failed, message: "ช่อง phone: เบอร์โทรต้องเป็นเบอร์มือถือ 10 หลัก", field: phone }
+    Unauthorized:
+      description: ไม่มีหรือ token/API key ไม่ถูกต้อง
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: unauthorized, message: "ต้องเข้าสู่ระบบก่อน" }
+    Forbidden:
+      description: บทบาทไม่มีสิทธิ์
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: forbidden, message: "เฉพาะเจ้าหน้าที่" }
+    NotFound:
+      description: ไม่พบ หรือไม่ใช่ของผู้ใช้คนนี้
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: not_found, message: "ไม่พบข้อมูล" }
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, examples: [validation_failed, unknown_field, unauthorized, forbidden, not_found, invalid_transition, internal_error, ai_unavailable] }
+        message: { type: string }
+        field: { type: string, description: ชื่อช่องที่ผิด (ถ้ามี) }
+    User:
+      type: object
+      required: [id, phone, name, role]
+      properties:
+        id: { type: integer }
+        phone: { type: string, example: "0812345678" }
+        name: { type: string, example: สมชาย ใจดี }
+        role: { type: string, enum: [citizen, staff] }
+    LoginRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone: { type: string, pattern: '^0[689][0-9]{8}$', example: "0812345678" }
+        name: { type: string, example: สมชาย ใจดี }
+    LoginResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token: { type: string }
+        user: { $ref: '#/components/schemas/User' }
+    Health:
+      type: object
+      required: [status, checks]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        checks:
+          type: object
+          properties:
+            db: { type: string, example: ok, description: '"ok" หรือ "error: ..."' }
+            ai: { type: string, example: ok, description: '"ok" หรือ "error: ..."' }
+    ChatRequest:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string, maxLength: 2000, example: ต่ออายุบัตรประชาชนต้องใช้เอกสารอะไรบ้าง }
+        session_id: { type: string, description: ไม่ส่งมาระบบจะสร้างให้และคืนใน event done }
+    Source:
+      type: object
+      required: [id, title, agency, days, fee]
+      properties:
+        id: { type: string, description: id ของรายการในคู่มือสำหรับประชาชน (UUID) }
+        title: { type: string, description: ชื่อกระบวนงาน }
+        agency: { type: string }
+        days: { type: number, description: ระยะเวลาดำเนินการ (วัน) }
+        fee: { type: number, description: ค่าธรรมเนียม (บาท) }
+    ChatHistoryItem:
+      type: object
+      required: [role, content, sources, created_at]
+      properties:
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string }
+        sources: { type: array, items: { $ref: '#/components/schemas/Source' } }
+        created_at: { type: string, format: date-time }
+    FormDraft:
+      type: object
+      description: ร่างฟอร์มจากผู้ช่วย AI ไม่ถูกบันทึก ผู้ใช้ต้องยืนยันใน UI แล้วเรียก POST /submissions เอง
+      required: [template_id, template_title, data, missing_fields]
+      properties:
+        template_id: { type: integer }
+        template_title: { type: string }
+        data: { type: object, additionalProperties: { type: string } }
+        missing_fields: { type: array, items: { type: string }, description: key ของช่องบังคับที่ยังว่าง }
+    CCTVEvent:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: { type: string, maxLength: 50, example: accident }
+        description: { type: string, maxLength: 500, example: รถชนท้าย 2 คัน ช่องซ้าย }
+    CCTVObservationInput:
+      type: object
+      additionalProperties: false
+      description: ห้ามมีภาพ ใบหน้า หรือข้อมูลระบุตัวบุคคล ฟิลด์นอก schema ได้ 400 unknown_field
+      required: [camera_id, location_name, lat, lng, observed_at, vehicle_count, person_count, congestion_level]
+      properties:
+        camera_id: { type: string, maxLength: 100, example: BKK-SILOM-01 }
+        location_name: { type: string, maxLength: 200, example: แยกศาลาแดง }
+        lat: { type: number, minimum: -90, maximum: 90, example: 13.7286 }
+        lng: { type: number, minimum: -180, maximum: 180, example: 100.5341 }
+        observed_at: { type: string, format: date-time, example: "2026-11-30T10:15:00+07:00" }
+        vehicle_count: { type: integer, minimum: 0, example: 42 }
+        person_count: { type: integer, minimum: 0, example: 15 }
+        congestion_level: { type: string, enum: [low, medium, high, severe] }
+        events: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/CCTVEvent' } }
+    CCTVObservation:
+      allOf:
+        - $ref: '#/components/schemas/CCTVObservationInput'
+        - type: object
+          required: [id, received_at, events]
+          properties:
+            id: { type: integer }
+            received_at: { type: string, format: date-time }
+    FormField:
+      type: object
+      required: [key, label, type, required]
+      properties:
+        key: { type: string, example: grantor_name }
+        label: { type: string, example: ชื่อผู้มอบอำนาจ }
+        type: { type: string, enum: [text, date, textarea, id_card, phone], description: 'date = YYYY-MM-DD, id_card = 13 หลัก, phone = มือถือ 10 หลัก' }
+        required: { type: boolean }
+    FormSummary:
+      type: object
+      required: [id, code, title, agency, source_url]
+      properties:
+        id: { type: integer }
+        code: { type: string, enum: [power_of_attorney, general_petition] }
+        title: { type: string }
+        agency: { type: string }
+        source_url: { type: string, description: URL แบบต้นฉบับ (ว่างเมื่อยังไม่ได้ยืนยัน URL) }
+    FormTemplate:
+      allOf:
+        - $ref: '#/components/schemas/FormSummary'
+        - type: object
+          required: [fields]
+          properties:
+            fields: { type: array, items: { $ref: '#/components/schemas/FormField' } }
+    SubmissionInput:
+      type: object
+      required: [template_id, data]
+      properties:
+        template_id: { type: integer }
+        data: { type: object, additionalProperties: { type: string }, description: ช่องที่ไม่อยู่ในแบบฟอร์มถูกตัดทิ้ง ช่องชื่อและเบอร์ที่ว่างเติมจากโปรไฟล์ }
+    Submission:
+      type: object
+      required: [id, template_id, template_title, data, created_at]
+      properties:
+        id: { type: integer }
+        template_id: { type: integer }
+        template_title: { type: string }
+        data: { type: object, additionalProperties: { type: string } }
+        created_at: { type: string, format: date-time }
+    RequestStatus:
+      type: string
+      enum: [submitted, in_review, approved, rejected, completed]
+      description: 'submitted ไป in_review, in_review ไป approved หรือ rejected, approved หรือ rejected ไป completed'
+    RequestInput:
+      type: object
+      required: [submission_id, service]
+      properties:
+        submission_id: { type: integer }
+        service: { type: string, maxLength: 200, example: ต่ออายุบัตรประจำตัวประชาชน }
+    Request:
+      type: object
+      required: [id, request_no, service, status, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        request_no: { type: string, example: TH1-20261130-0001 }
+        submission_id: { type: integer }
+        service: { type: string }
+        status: { $ref: '#/components/schemas/RequestStatus' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    StatusHistory:
+      type: object
+      required: [from_status, to_status, changed_by, note, changed_at]
+      properties:
+        from_status: { type: string, description: ว่างสำหรับการยื่นครั้งแรก }
+        to_status: { $ref: '#/components/schemas/RequestStatus' }
+        changed_by: { type: string, description: เบอร์โทรของผู้เปลี่ยน }
+        note: { type: string }
+        changed_at: { type: string, format: date-time }
+    RequestDetail:
+      allOf:
+        - $ref: '#/components/schemas/Request'
+        - type: object
+          required: [history]
+          properties:
+            history: { type: array, items: { $ref: '#/components/schemas/StatusHistory' } }
+    AdminRequest:
+      allOf:
+        - $ref: '#/components/schemas/Request'
+        - type: object
+          required: [user_phone, template_title]
+          properties:
+            user_phone: { type: string }
+            template_title: { type: string }
+    StatusChange:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/RequestStatus' }
+        note: { type: string, maxLength: 1000 }
+paths:
+  /health:
+    get:
+      tags: [system]
+      summary: ความพร้อมของ API ฐานข้อมูล และโมเดล AI
+      responses:
+        '200':
+          description: พร้อมทุกส่วน
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: ok, checks: { db: ok, ai: ok } }
+        '503':
+          description: บางส่วนไม่พร้อม
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: degraded, checks: { db: ok, ai: "error: model qwen3.5:9b not installed" } }
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: เข้าสู่ระบบด้วยเบอร์มือถืออย่างเดียว (ไม่มี OTP, ใช้สาธิตเท่านั้น) เบอร์ใหม่สร้างบัญชีให้
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /me:
+    get:
+      tags: [auth]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: ผู้ใช้ปัจจุบัน
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /chat:
+    post:
+      tags: [chat]
+      summary: ถามผู้ช่วย AI (streaming SSE) auth ไม่บังคับ บันทึกประวัติเฉพาะผู้ที่เข้าสู่ระบบ
+      description: |
+        ตอบเป็น `text/event-stream` ลำดับ event:
+        1. `sources` 1 ครั้ง data `{"sources":[Source...]}` (อาจว่างเมื่อไม่พบข้อมูลในคู่มือ)
+        2. `cctv` 0 หรือ 1 ครั้ง data `{"observations":[CCTVObservation...]}` เมื่อคำถามเกี่ยวกับการจราจรหรือสถานที่
+        3. `token` หลายครั้ง data `{"text":"..."}` ต่อข้อความตามลำดับ
+        4. `form_draft` 0 ครั้งขึ้นไป data เป็น FormDraft (ไม่ถูกบันทึก ผู้ใช้ต้องยืนยันเอง)
+        5. `done` data `{"session_id":"..."}` หรือ `error` data `{"code","message"}` เมื่อโมเดลมีปัญหา
+        ข้อความว่างหรือยาวเกิน 2000 ตัวอักษรได้ 400 JSON ก่อนเริ่ม stream
+      security: [{}, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChatRequest' }
+      responses:
+        '200':
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: |
+                event: sources
+                data: {"sources":[{"id":"94e56e27-5924-4268-98c0-d7730920558b","title":"การขอมีบัตรประจำตัวประชาชน กรณีบัตรหมดอายุ","agency":"กรมการปกครอง","days":0.04,"fee":0}]}
+
+                event: token
+                data: {"text":"ต่ออายุบัตร"}
+
+                event: done
+                data: {"session_id":"9f2c..."}
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /chat/history:
+    get:
+      tags: [chat]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: session_id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: ประวัติของ session นี้ (เฉพาะของผู้ใช้คนนี้) เรียงเก่าไปใหม่
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ChatHistoryItem' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /cctv/observations:
+    post:
+      tags: [cctv]
+      summary: รับ metadata จากระบบ CCTV AI (ไม่มีภาพ ไม่มีข้อมูลระบุตัวบุคคล)
+      security: [{ cctvKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CCTVObservationInput' }
+            example:
+              camera_id: BKK-SILOM-01
+              location_name: แยกศาลาแดง
+              lat: 13.7286
+              lng: 100.5341
+              observed_at: "2026-11-30T10:15:00+07:00"
+              vehicle_count: 42
+              person_count: 15
+              congestion_level: high
+              events: [{ type: accident, description: รถชนท้าย 2 คัน ช่องซ้าย }]
+      responses:
+        '201':
+          description: บันทึกแล้ว
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CCTVObservation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /cctv/observations/latest:
+    get:
+      tags: [cctv]
+      responses:
+        '200':
+          description: ข้อมูลล่าสุดของแต่ละกล้อง
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/CCTVObservation' } }
+  /forms:
+    get:
+      tags: [forms]
+      responses:
+        '200':
+          description: รายการแบบฟอร์ม
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/FormSummary' } }
+  /forms/{id}:
+    get:
+      tags: [forms]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: แบบฟอร์มพร้อมช่อง
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FormTemplate' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /submissions:
+    post:
+      tags: [forms]
+      summary: บันทึกฟอร์มที่ผู้ใช้ยืนยันแล้ว
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmissionInput' }
+      responses:
+        '201':
+          description: บันทึกแล้ว
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Submission' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    get:
+      tags: [forms]
+      summary: ฟอร์มของฉัน (ใหม่ก่อน)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: รายการ
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Submission' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /submissions/{id}:
+    get:
+      tags: [forms]
+      summary: ดูฟอร์ม (citizen เห็นเฉพาะของตัวเอง, staff เห็นทั้งหมด)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: ฟอร์ม
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Submission' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /submissions/{id}/document:
+    get:
+      tags: [forms]
+      summary: เอกสาร HTML สำหรับพิมพ์ จัดหน้าตามแบบต้นฉบับ
+      description: รับ token จาก header `Authorization` หรือ query `?token=` (สำหรับเปิดในแท็บใหม่หรือ iframe)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: token, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: เอกสาร
+          content:
+            text/html:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /requests:
+    post:
+      tags: [requests]
+      summary: ยื่นฟอร์มที่บันทึกแล้วเป็นคำขอ ระบบออกเลข TH1-YYYYMMDD-NNNN สถานะเริ่ม submitted
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestInput' }
+      responses:
+        '201':
+          description: ยื่นแล้ว
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Request' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    get:
+      tags: [requests]
+      summary: คำขอของฉัน (ใหม่ก่อน)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: รายการ
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Request' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /requests/{id}:
+    get:
+      tags: [requests]
+      summary: คำขอพร้อมประวัติสถานะ (ของคนอื่นได้ 404, staff เห็นทั้งหมด)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: คำขอ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequestDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/requests:
+    get:
+      tags: [admin]
+      summary: คำขอทั้งหมด (staff)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/RequestStatus' } }
+      responses:
+        '200':
+          description: รายการ
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminRequest' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/requests/{id}/status:
+    patch:
+      tags: [admin]
+      summary: เปลี่ยนสถานะคำขอ (staff)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusChange' }
+      responses:
+        '200':
+          description: คำขอหลังเปลี่ยน
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Request' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: เปลี่ยนสถานะแบบนี้ไม่ได้
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: invalid_transition, message: "เปลี่ยนจาก submitted เป็น approved ไม่ได้" }
