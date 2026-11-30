@@ -107,14 +107,28 @@ export interface FormTemplate {
   title: string;
   agency: string;
   source_url: string;
+  /** Document category, e.g. "มอบอำนาจ" or "คำร้อง". */
+  category?: string;
   fields: FormField[];
 }
 export interface Submission {
   id: number | string;
   template_id: number | string;
   template_title: string;
+  template_code?: string;
+  /** Document category, e.g. "มอบอำนาจ" or "คำร้อง". */
+  template_category?: string;
   data: Record<string, string>;
   created_at: string;
+}
+/** One past conversation in GET /chat/sessions. */
+export interface ChatSession {
+  session_id: string;
+  /** The first question asked in the conversation. */
+  title: string;
+  message_count: number;
+  started_at: string;
+  last_at: string;
 }
 
 export const REQUEST_STATUSES = [
@@ -336,6 +350,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
       if (!res.body) throw new ApiError(res.status, { code: "empty_stream", message: "ไม่ได้รับข้อมูลจากผู้ช่วย" });
       await consumeChatStream(res.body, onEvent);
     },
+    chatSessions: async () => items(await json<{ items?: ChatSession[] } | ChatSession[]>("/chat/sessions")),
     chatHistory: async (sessionId: string) =>
       items(await json<{ items?: ChatHistoryItem[] } | ChatHistoryItem[]>(
         `/chat/history?session_id=${encodeURIComponent(sessionId)}`,

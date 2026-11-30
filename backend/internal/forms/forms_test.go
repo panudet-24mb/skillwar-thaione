@@ -79,6 +79,12 @@ func TestCleanDropsUnknownKeysAndPrefillUsesProfile(t *testing.T) {
 	if data["applicant_name"] != "สมหญิง" || data["phone"] != "0898765432" {
 		t.Errorf("Prefill = %v", data)
 	}
+	// A user who signed in with their ID card: name and number always come from the card.
+	scanned := &model.User{Name: "นาย สมชาย ใจดี", NationalID: "1103701234563"}
+	fromCard := Prefill(tpl, model.FormData{"applicant_name": "ชื่ออื่น", "id_card": "1234567890123"}, scanned)
+	if fromCard["applicant_name"] != "นาย สมชาย ใจดี" || fromCard["id_card"] != "1103701234563" {
+		t.Errorf("Prefill from card = %v", fromCard)
+	}
 	kept := Prefill(tpl, model.FormData{"applicant_name": "ชื่อที่กรอกเอง"}, user)
 	if kept["applicant_name"] != "ชื่อที่กรอกเอง" {
 		t.Errorf("Prefill overwrote a typed value: %v", kept)

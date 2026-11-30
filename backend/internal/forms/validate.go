@@ -52,6 +52,11 @@ func Prefill(t model.FormTemplate, data model.FormData, user *model.User) model.
 			data[f.Key] = user.NationalID
 			continue
 		}
+		// Same for the name of a user who signed in with their ID card: it comes from the card.
+		if profileKeys[f.Key] == "name" && user.NationalID != "" && user.Name != "" {
+			data[f.Key] = user.Name
+			continue
+		}
 		if data[f.Key] != "" {
 			continue
 		}

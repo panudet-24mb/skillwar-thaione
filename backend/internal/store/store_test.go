@@ -92,6 +92,17 @@ func TestStoreChatHistoryKeepsOrderPerUserAndSession(t *testing.T) {
 	if items, _ := st.ChatHistory(ctx, other.ID, session, 10); len(items) != 0 {
 		t.Errorf("another user sees %d messages", len(items))
 	}
+
+	// Sessions list: newest first, titled by the first question, only the user's own.
+	later := session + "-b"
+	_ = st.SaveChatMessage(ctx, u.ID, later, model.ChatMessage{Role: "user", Content: "คำถามใหม่"})
+	sessions, err := st.ChatSessions(ctx, u.ID, 10)
+	if err != nil || len(sessions) != 2 || sessions[0].SessionID != later || sessions[1].Title != "ถาม" || sessions[1].MessageCount != 2 {
+		t.Fatalf("sessions = %+v, %v", sessions, err)
+	}
+	if theirs, _ := st.ChatSessions(ctx, other.ID, 10); len(theirs) != 0 {
+		t.Errorf("another user sees %d sessions", len(theirs))
+	}
 }
 
 func TestStoreLatestObservationPerCamera(t *testing.T) {

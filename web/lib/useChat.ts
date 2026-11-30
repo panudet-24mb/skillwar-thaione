@@ -6,6 +6,7 @@ import {
   errorMessage,
   getToken,
   type ChatEvent,
+  type ChatHistoryItem,
   type ChatSource,
   type CctvCamera,
   type CctvObservation,
@@ -31,6 +32,8 @@ export interface ChatMessage {
 }
 
 const SESSION_KEY = "thaione.chat.session";
+/** Longer than a StrictMode remount, shorter than any real navigation away and back. */
+const RETURN_MS = 300;
 const PENDING_DRAFT_KEY = "thaione.chat.pendingDraft";
 
 let seq = 0;
@@ -59,6 +62,13 @@ export function applyEvent(m: ChatMessage, e: ChatEvent): ChatMessage {
     default:
       return m;
   }
+}
+
+/** A stored turn from GET /chat/history as a message bubble. */
+export function historyMessage(h: ChatHistoryItem): ChatMessage {
+  return h.role === "user"
+    ? { ...botMessage(h.content), role: "user" }
+    : botMessage(h.content, { sources: h.sources ?? [] });
 }
 
 /** Keeps a draft across the login redirect so the user can still confirm it. */
@@ -91,40 +101,55 @@ export function useChat(options: UseChatOptions = {}) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const sessionRef = useRef<string | null>(null);
+  // The open conversation, for the chat history list (the ref is what requests use).
+  const [currentSession, setCurrentSession] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const hiddenAt = useRef<number | null>(null);
   const optsRef = useRef(options);
   useEffect(() => {
     optsRef.current = options;
   });
 
-  // restore the session id, earlier history (FR3.6) and a draft kept across login
+  // Every visit starts a new conversation; earlier ones are opened from the chat history
+  // (open below). The one exception is a draft kept across the login redirect: that visit
+  // continues the conversation the draft came from, so the user can confirm it.
   useEffect(() => {
     let cancelled = false;
-    const sid = localStorage.getItem(SESSION_KEY);
-    sessionRef.current = sid;
+    // Next.js (Cache Components) keeps this page's state while it is hidden and re-runs this
+    // effect when the user comes back, so a return visit must drop the old messages too.
+    // React dev StrictMode also re-runs it, but right away; a real return comes later.
+    const returning = hiddenAt.current !== null && Date.now() - hiddenAt.current > RETURN_MS;
+    if (returning) abortRef.current?.abort();
     const pending = takePendingDraft();
+    const sid = pending ? localStorage.getItem(SESSION_KEY) : null;
+    if (!pending) localStorage.removeItem(SESSION_KEY);
+    sessionRef.current = sid;
     (async () => {
       let restored: ChatMessage[] = [];
       if (sid && getToken()) {
         try {
           const history = await api.chatHistory(sid);
-          restored = history.map((h) =>
-            h.role === "user"
-              ? { ...botMessage(h.content), role: "user" as const }
-              : botMessage(h.content, { sources: h.sources ?? [] }),
-          );
+          restored = history.map(historyMessage);
         } catch {
           /* history is optional: start a fresh view */
         }
       }
       if (pending) restored.push(botMessage("นี่คือร่างแบบฟอร์มที่ค้างไว้ ตรวจข้อมูลแล้วกดยืนยันได้เลยค่ะ", { drafts: [pending] }));
-      if (!cancelled && restored.length) setMessages((cur) => [...restored, ...cur]);
+      if (cancelled) return;
+      setCurrentSession(sid);
+      if (returning) {
+        setBusy(false);
+        setMessages(restored);
+      } else if (restored.length) {
+        setMessages((cur) => [...restored, ...cur]);
+      }
     })();
     return () => {
       // Only stop the history restore here. React dev StrictMode runs this
       // cleanup right after mount, so aborting the in-flight chat stream here
       // killed the first question sent from ?q= and left the reply stuck.
       cancelled = true;
+      hiddenAt.current = Date.now();
     };
   }, []);
 
@@ -148,6 +173,7 @@ export function useChat(options: UseChatOptions = {}) {
         final = applyEvent(final, e);
         if (e.type === "done" && e.session_id) {
           sessionRef.current = e.session_id;
+          setCurrentSession(e.session_id);
           localStorage.setItem(SESSION_KEY, e.session_id);
         }
         update(bot.id, (m) => applyEvent(m, e));
@@ -171,10 +197,22 @@ export function useChat(options: UseChatOptions = {}) {
   const reset = useCallback(() => {
     abortRef.current?.abort();
     sessionRef.current = null;
+    setCurrentSession(null);
     localStorage.removeItem(SESSION_KEY);
     setMessages([]);
     setBusy(false);
   }, []);
 
-  return { messages, busy, send, reset };
+  /** Opens an earlier conversation from the chat history; later questions continue it. */
+  const open = useCallback(async (sessionId: string) => {
+    abortRef.current?.abort();
+    setBusy(false);
+    const history = await api.chatHistory(sessionId);
+    sessionRef.current = sessionId;
+    setCurrentSession(sessionId);
+    localStorage.setItem(SESSION_KEY, sessionId);
+    setMessages(history.map(historyMessage));
+  }, []);
+
+  return { messages, busy, send, reset, open, sessionId: currentSession };
 }

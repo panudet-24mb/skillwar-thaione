@@ -105,6 +105,21 @@ func (m *memStore) SaveChatMessage(_ context.Context, _ int64, _ string, msg mod
 	m.chat = append(m.chat, msg)
 	return nil
 }
+func (m *memStore) ChatSessions(context.Context, int64, int) ([]model.ChatSession, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.chat) == 0 {
+		return []model.ChatSession{}, nil
+	}
+	title := ""
+	for _, c := range m.chat {
+		if c.Role == "user" {
+			title = c.Content
+			break
+		}
+	}
+	return []model.ChatSession{{SessionID: "s1", Title: title, MessageCount: len(m.chat)}}, nil
+}
 func (m *memStore) ChatHistory(context.Context, int64, string, int) ([]model.ChatMessage, error) {
 	return append([]model.ChatMessage{}, m.chat...), nil
 }

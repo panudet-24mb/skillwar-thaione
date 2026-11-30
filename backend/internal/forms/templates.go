@@ -13,15 +13,22 @@ const (
 // Templates returns the seeded form layouts (FR5.1). Fields follow the order of
 // the published paper forms. SourceURL is empty until a published template page
 // is verified; see RUNNING.md.
+// Document categories (หมวดหมู่ประเภทเอกสาร). Add a category here when a new form type is added.
+const (
+	CategoryPowerOfAttorney = "มอบอำนาจ"
+	CategoryPetition        = "คำร้อง"
+)
+
 func Templates() []model.FormTemplate {
 	return []model.FormTemplate{powerOfAttorney(), generalPetition()}
 }
 
 func powerOfAttorney() model.FormTemplate {
 	return model.FormTemplate{
-		Code:   CodePowerOfAttorney,
-		Title:  "หนังสือมอบอำนาจ",
-		Agency: "ใช้ได้กับหน่วยงานราชการทั่วไป",
+		Code:     CodePowerOfAttorney,
+		Title:    "หนังสือมอบอำนาจ",
+		Category: CategoryPowerOfAttorney,
+		Agency:   "ใช้ได้กับหน่วยงานราชการทั่วไป",
 		Fields: []model.FormField{
 			{Key: "written_at", Label: "เขียนที่", Type: model.FieldText, Required: true},
 			{Key: "date", Label: "วันที่", Type: model.FieldDate, Required: true},
@@ -39,9 +46,10 @@ func powerOfAttorney() model.FormTemplate {
 
 func generalPetition() model.FormTemplate {
 	return model.FormTemplate{
-		Code:   CodeGeneralPetition,
-		Title:  "คำร้องทั่วไป",
-		Agency: "ใช้ได้กับหน่วยงานราชการทั่วไป",
+		Code:     CodeGeneralPetition,
+		Title:    "คำร้องทั่วไป",
+		Category: CategoryPetition,
+		Agency:   "ใช้ได้กับหน่วยงานราชการทั่วไป",
 		Fields: []model.FormField{
 			{Key: "written_at", Label: "เขียนที่", Type: model.FieldText, Required: true},
 			{Key: "date", Label: "วันที่", Type: model.FieldDate, Required: true},
