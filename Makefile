@@ -23,7 +23,7 @@ api:
 
 # Next.js dev server on :3000.
 web:
-	cd web && npm run dev
+	cd web && PORT=3000 npm run dev
 
 # Run migrations and seed data, then exit.
 seed: db
