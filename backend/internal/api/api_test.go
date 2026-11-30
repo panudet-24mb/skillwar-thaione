@@ -30,6 +30,8 @@ type memStore struct {
 	requests    map[int64]model.RequestDetail
 	obs         []model.CCTVObservation
 	chat        []model.ChatMessage
+	// byNationalID maps the national ID HMAC to a user id.
+	byNationalID map[string]int64
 }
 
 func newMemStore() *memStore {
@@ -56,6 +58,36 @@ func (m *memStore) LoginUser(_ context.Context, phone, name string) (model.User,
 	u := model.User{ID: int64(len(m.users) + 1), Phone: phone, Name: name, Role: model.RoleCitizen}
 	m.users[u.ID] = u
 	return u, nil
+}
+func (m *memStore) LoginByNationalID(_ context.Context, lookup, sealed, name, nameEn string) (model.User, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.byNationalID == nil {
+		m.byNationalID = map[string]int64{}
+	}
+	if id, ok := m.byNationalID[lookup]; ok {
+		u := m.users[id]
+		if name != "" {
+			u.Name = name
+		}
+		if nameEn != "" {
+			u.NameEn = nameEn
+		}
+		m.users[id] = u
+		return u, false, nil
+	}
+	u := model.User{ID: int64(len(m.users) + 1), Name: name, NameEn: nameEn, Role: model.RoleCitizen, NationalIDSealed: sealed}
+	m.users[u.ID] = u
+	m.byNationalID[lookup] = u.ID
+	return u, true, nil
+}
+func (m *memStore) FindByNationalID(_ context.Context, lookup string) (model.User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if id, ok := m.byNationalID[lookup]; ok {
+		return m.users[id], nil
+	}
+	return model.User{}, model.ErrNotFound
 }
 func (m *memStore) GetUser(_ context.Context, id int64) (model.User, error) {
 	m.mu.Lock()

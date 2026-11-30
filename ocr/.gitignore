@@ -1,0 +1,6 @@
+.venv/
+models/
+__pycache__/
+.pytest_cache/
+# Sample card images made by tools/make_sample_card.swift (made-up data, but keep images out of git).
+.tmp/

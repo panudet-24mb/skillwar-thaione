@@ -98,7 +98,7 @@ func (s *Store) GetRequest(ctx context.Context, id int64) (model.RequestDetail, 
 		return model.RequestDetail{}, notFound(err)
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT h.from_status, h.to_status, u.phone, h.note, h.changed_at
+		SELECT h.from_status, h.to_status, COALESCE(u.phone, u.name), h.note, h.changed_at
 		FROM request_status_history h JOIN users u ON u.id = h.changed_by
 		WHERE h.request_id = $1 ORDER BY h.id`, id)
 	if err != nil {
@@ -119,7 +119,7 @@ func (s *Store) GetRequest(ctx context.Context, id int64) (model.RequestDetail, 
 // ListAdminRequests returns every request for staff, optionally filtered by status (FR7.6).
 func (s *Store) ListAdminRequests(ctx context.Context, status string) ([]model.AdminRequest, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT `+requestColumns+`, u.phone, t.title
+		SELECT `+requestColumns+`, COALESCE(u.phone, u.name), t.title
 		FROM requests r
 		JOIN users u ON u.id = r.user_id
 		JOIN form_submissions s ON s.id = r.submission_id

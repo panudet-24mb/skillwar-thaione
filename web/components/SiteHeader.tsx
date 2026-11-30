@@ -112,7 +112,17 @@ export function SiteHeader() {
         </div>
         {user ? (
           <span className="acct">
-            <button type="button" className="btn ghost sm" onClick={logout} title={`ออกจากระบบ (${user.phone})`} data-testid="nav-logout-button">
+            <Link
+              className="btn ghost sm"
+              href="/profile"
+              aria-current={current("/profile")}
+              title="ดูข้อมูลของฉัน"
+              style={{ maxWidth: "12rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              data-testid="nav-profile-link"
+            >
+              {user.name || user.phone || "ข้อมูลของฉัน"}
+            </Link>
+            <button type="button" className="btn ghost sm" onClick={logout} title={`ออกจากระบบ${user.name ? ` (${user.name})` : user.phone ? ` (${user.phone})` : ""}`} data-testid="nav-logout-button">
               ออกจากระบบ
             </button>
           </span>

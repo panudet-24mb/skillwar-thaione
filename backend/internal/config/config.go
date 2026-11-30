@@ -21,6 +21,11 @@ type Config struct {
 	OllamaThink string
 	HandbookCSV string
 	WebOrigins  []string
+	// OCRURL is the card OCR service (ocr/, OpenThai2.2) used for ID card sign-in.
+	OCRURL string
+	// NationalIDSecret keys the HMAC lookup and AES-GCM copy of national IDs.
+	// Falls back to JWT_SECRET when unset; set it so rotating JWT_SECRET does not lock users out.
+	NationalIDSecret string
 }
 
 // Load reads the environment. Secrets have no defaults.
@@ -36,7 +41,9 @@ func Load() (Config, error) {
 		OllamaThink: os.Getenv("OLLAMA_THINK"),
 		HandbookCSV: getenv("HANDBOOK_CSV", "../research/onegov/data/service-handbook-opdc.csv"),
 		WebOrigins:  splitList(getenv("WEB_ORIGIN", "http://localhost:3000")),
+		OCRURL:      strings.TrimRight(getenv("OCR_URL", "http://127.0.0.1:8090"), "/"),
 	}
+	c.NationalIDSecret = getenv("NATIONAL_ID_SECRET", c.JWTSecret)
 	var missing []string
 	for name, v := range map[string]string{"DATABASE_URL": c.DatabaseURL, "JWT_SECRET": c.JWTSecret, "CCTV_API_KEY": c.CCTVAPIKey} {
 		if v == "" {
