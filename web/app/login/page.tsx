@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 import { IdCardConfirmDialog } from "@/components/IdCardConfirmDialog";
 import { IdCardScanner, type CardImages } from "@/components/IdCardScanner";
 import { api, errorMessage, saveSession, type IdCardLoginResponse, type IdCardScan } from "@/lib/api";
@@ -19,6 +19,14 @@ function StaffLogin({ next }: { next: string | null }) {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Next.js keeps hidden pages alive (Activity); on a shared kiosk the next person must not
+  // see the previous phone number or a stuck "signing in" button.
+  useLayoutEffect(() => () => {
+    setPhone("");
+    setError(null);
+    setBusy(false);
+  }, []);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();

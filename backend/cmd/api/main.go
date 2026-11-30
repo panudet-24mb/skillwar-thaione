@@ -18,6 +18,7 @@ import (
 	"thaione/backend/internal/auth"
 	"thaione/backend/internal/cctvai"
 	"thaione/backend/internal/config"
+	"thaione/backend/internal/sealbox"
 	"thaione/backend/internal/seed"
 	"thaione/backend/internal/store"
 )
@@ -95,6 +96,10 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Lo
 	if os.Getenv("NATIONAL_ID_SECRET") == "" {
 		log.Warn("NATIONAL_ID_SECRET not set; using JWT_SECRET for national ID keys")
 	}
+	box, err := kioskBox(cfg, log)
+	if err != nil {
+		return err
+	}
 	handler := api.New(api.Deps{
 		Store:      st,
 		Assistant:  ai.NewAssistant(llm, st, log).WithCCTV(cctv, vision),
@@ -105,6 +110,8 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Lo
 		CardReader: api.HTTPCardReader{URL: cfg.OCRURL},
 		IDVault:    vault,
 		CCTVAPIKey: cfg.CCTVAPIKey,
+		Kiosk:      st,
+		Seal:       box,
 		WebOrigins: cfg.WebOrigins,
 		Log:        log,
 	})
@@ -132,4 +139,13 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Lo
 		log.Info("shutting down")
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+// kioskBox builds the cipher for kiosk drafts (research/kiosk/kiosk-steps.md 2.4).
+func kioskBox(cfg config.Config, log *slog.Logger) (*sealbox.Box, error) {
+	if cfg.KioskDataKey != "" {
+		return sealbox.New(cfg.KioskDataKey)
+	}
+	log.Warn("KIOSK_DATA_KEY not set: deriving the kiosk data key from JWT_SECRET (development only)")
+	return sealbox.Derive(cfg.JWTSecret)
 }

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import "./tokens.css";
 import "./globals.css";
 import "./app.css";
+import "./kiosk.css";
 import { IconSprite } from "@/components/Icons";
 import { SiteHeader } from "@/components/SiteHeader";
 import { RevealObserver, ServiceWorkerRegister } from "@/components/ClientEffects";

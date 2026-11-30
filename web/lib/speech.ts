@@ -66,16 +66,21 @@ export function chunkForSpeech(text: string, max = 180): string[] {
 }
 
 export interface Speaker {
-  speak(text: string, clip?: string): void;
+  /** lang is a BCP 47 tag; Thai (th-TH) when omitted. */
+  speak(text: string, clip?: string, lang?: string): void;
   stop(): void;
 }
 
 /** Speaks with a recorded clip when there is one, else speechSynthesis th-TH. */
 export function createSpeaker(hooks: { onStart: () => void; onEnd: () => void }): Speaker {
   let audio: HTMLAudioElement | null = null;
-  let thVoice: SpeechSynthesisVoice | null = null;
+  let voices: SpeechSynthesisVoice[] = [];
   const pick = () => {
-    thVoice = speechSynthesis.getVoices().find((v) => /^th/i.test(v.lang)) ?? null;
+    voices = speechSynthesis.getVoices();
+  };
+  const voiceFor = (lang: string) => {
+    const base = lang.slice(0, 2).toLowerCase();
+    return voices.find((v) => v.lang.toLowerCase().startsWith(base)) ?? null;
   };
   if (canSpeak()) {
     pick();
@@ -89,7 +94,7 @@ export function createSpeaker(hooks: { onStart: () => void; onEnd: () => void })
     }
     if (canSpeak()) speechSynthesis.cancel();
   };
-  const synth = (text: string) => {
+  const synth = (text: string, lang = "th-TH") => {
     if (!canSpeak()) {
       hooks.onEnd();
       return;
@@ -101,8 +106,9 @@ export function createSpeaker(hooks: { onStart: () => void; onEnd: () => void })
     }
     parts.forEach((p, i) => {
       const u = new SpeechSynthesisUtterance(p);
-      u.lang = "th-TH";
-      if (thVoice) u.voice = thVoice;
+      u.lang = lang;
+      const voice = voiceFor(lang);
+      if (voice) u.voice = voice;
       if (i === 0) u.onstart = hooks.onStart;
       if (i === parts.length - 1) u.onend = u.onerror = hooks.onEnd;
       speechSynthesis.speak(u);
@@ -110,10 +116,10 @@ export function createSpeaker(hooks: { onStart: () => void; onEnd: () => void })
   };
   return {
     stop,
-    speak(text, clip) {
+    speak(text, clip, lang) {
       stop();
       if (!clip) {
-        synth(text);
+        synth(text, lang);
         return;
       }
       const a = new Audio(clip);
@@ -123,7 +129,7 @@ export function createSpeaker(hooks: { onStart: () => void; onEnd: () => void })
       const fallback = () => {
         if (audio !== a) return; // already handled, or stopped
         audio = null;
-        synth(text);
+        synth(text, lang);
       };
       a.onerror = fallback;
       a.play().catch(fallback);
