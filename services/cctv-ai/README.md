@@ -41,17 +41,61 @@ go build -o bin/cctv-ai ./cmd/cctv-ai
 ./bin/cctv-ai context 1037                # กล้อง + ภาพ + สถานีวัดน้ำใกล้ ๆ
 ./bin/cctv-ai water WL.SSB.03 0.3         # สถานีวัดน้ำ + ภาพจากกล้องในรัศมี 0.3 กม.
 ./bin/cctv-ai flood 1                     # ทุกสถานีที่ระดับเตือนภัยหรือวิกฤต + กล้องในรัศมี 1 กม.
+./bin/cctv-ai tools                       # tool ในรูปแบบ OpenAI ที่ AI core ใช้
+./bin/cctv-ai call search_cameras '{"q":"สีลม"}'   # เรียก tool แบบเดียวกับที่โมเดลเรียก
 ./bin/cctv-ai serve                       # เปิด API ที่ 127.0.0.1:8090
 go test -race ./...
 ```
 
 ไฟล์ภาพเก็บที่ `data/frames/<source>/<id>/<เวลา UTC>.jpg`
 
+## หน้าแดชบอร์ด
+
+เปิด `http://127.0.0.1:8090/` หลังรัน `./bin/cctv-ai serve`
+
+- **การ์ดแยกตามแหล่ง:**
+  - bmatraffic และ iTIC: จำนวนกล้อง, เวลาที่อัปเดตรายชื่อ, จำนวนครั้งที่ดึงภาพสำเร็จและล้มเหลว (จาก `data/audit.jsonl`) และข้อผิดพลาดล่าสุด
+  - bmawater: จำนวนสถานีแยกตามระดับน้ำ
+- **แหล่งที่ตรวจแล้วแต่ยังใช้ไม่ได้:** อยู่ในส่วนที่กดเปิดดูได้ บอกเหตุผลทีละแหล่ง
+- **ตารางกล้อง:** กรองตามแหล่งและค้นด้วยชื่อหรือรหัสได้ ปุ่ม "ดูภาพ" ดึงภาพล่าสุดของกล้องตัวนั้น (กล้อง iTIC ใช้ 10 ถึง 30 วินาที)
+- **ตารางระดับน้ำ:** เรียงจากวิกฤตลงมา กรองตามระดับและค้นด้วยชื่อคลอง เขต หรือรหัสได้
+
+ถ้าตั้ง `CCTV_API_KEY` ไว้ หน้าเว็บจะขอ key ก่อนแสดงข้อมูล และเก็บ key ไว้ใน sessionStorage ของแท็บนั้นเท่านั้น ข้อมูลของหน้ามาจาก `GET /v1/sources`, `GET /v1/cameras` และ `GET /v1/dashboard/stations`
+
+## ต่อกับ AI core (Qwen หรือ local LLM ตัวอื่น)
+
+ตัวรันโมเดลในเครื่องที่นิยม คือ Ollama, LM Studio, vLLM และ llama.cpp server มี API แบบ OpenAI (`/v1/chat/completions`) ที่รองรับ tool calling ทุกตัว service นี้จึงคืน tool ในรูปแบบนั้น
+
+1. `GET /v1/tools` คืน `tools` (รูปแบบ OpenAI ใส่ใน request ได้เลย) และ `system_prompt` ที่บอกโมเดลว่าใช้ tool อย่างไร ใส่ต่อท้าย system prompt ของ core
+2. เมื่อโมเดลตอบเป็น `tool_calls` ให้ส่งแต่ละตัวมาที่ `POST /v1/tools/call` ด้วย body `{"name": "...", "arguments": "..."}` (`arguments` เป็น string หรือ object ก็ได้)
+3. คำตอบมี
+   - `content` ให้ใส่ใน message `role: "tool"` พร้อม `tool_call_id`
+   - `images` ภาพจากกล้องเป็น `data:image/jpeg;base64,...` ย่อแล้วให้ด้านยาวไม่เกิน 768 px ให้ใส่ใน message `role: "user"` ถัดไปเป็น `image_url` เพราะ message ของ tool แนบภาพไม่ได้ตามรูปแบบ OpenAI
+4. ส่งกลับให้โมเดลแล้ววนจนโมเดลตอบเป็นข้อความ
+
+ปรับได้ใน body: `max_images` (ค่าเริ่มต้น 4, สูงสุด 8) และ `image_max_side` (ค่าเริ่มต้น 768) ภาพยิ่งเล็กโมเดลในเครื่องยิ่งตอบเร็ว
+
+ตัวอย่างที่รันได้: `examples/qwen_agent.py` ใช้แค่ Python standard library
+
+```sh
+./bin/cctv-ai serve
+LLM_BASE_URL=http://127.0.0.1:11434/v1 LLM_MODEL=<model tag> python3 examples/qwen_agent.py "แถวพระราม 9 รถติดหรือน้ำท่วมไหม"
+```
+
+ข้อควรรู้:
+- โมเดลต้องเป็นรุ่นที่รับภาพได้ (vision) ถ้าไม่ใช่ จะได้แค่ข้อมูลกล้องและระดับน้ำที่เป็นข้อความ
+- ถ้า core กับ cctv-ai อยู่คนละเครื่อง ให้รัน `CCTV_API_KEY=<key> ./bin/cctv-ai serve -addr 0.0.0.0:8090` แล้วฝั่ง core ส่ง `Authorization: Bearer <key>`
+- ลองเรียก tool ด้วยมือได้: `./bin/cctv-ai tools` และ `./bin/cctv-ai call search_cameras '{"q":"สีลม"}'`
+
 ## API
 
 | Method และ path | ใช้ทำอะไร |
 |---|---|
-| `GET /v1/tools` | คำอธิบาย tool แบบ function calling ให้ AI core |
+| `GET /` | หน้าแดชบอร์ด |
+| `GET /v1/sources` | สถิติของแต่ละแหล่งข้อมูล และรายชื่อแหล่งที่ตรวจแล้วแต่ใช้ไม่ได้ |
+| `GET /v1/dashboard/stations` | ทุกสถานีวัดน้ำพร้อม `flood_level` เรียงจากวิกฤตลงมา |
+| `GET /v1/tools` | tool ในรูปแบบ OpenAI และ system prompt สำหรับ AI core |
+| `POST /v1/tools/call` | รัน tool ที่โมเดลเรียก คืนผลเป็น JSON พร้อมภาพแบบ base64 |
 | `GET /v1/cameras?q=&kind=&lat=&lng=&radius_km=&limit=` | ค้นกล้องด้วยคำ (ไทยหรืออังกฤษ) และ/หรือระยะทาง ถ้าส่งพิกัดจะเรียงจากใกล้ไปไกล |
 | `GET /v1/cameras/{key}` | ข้อมูลกล้องหนึ่งตัว `key` เป็น `bmatraffic:603`, `itic:ITICM_BMAMI0102` หรือแค่ id |
 | `GET /v1/cameras/{key}/frame` | ข้อมูลภาพล่าสุด (path, url, เวลา) ส่ง `?format=jpeg` เพื่อรับไฟล์ภาพเลย |

@@ -214,6 +214,74 @@ type AuditEntry struct {
 	Detail  string    `json:"detail,omitempty"`
 }
 
+// SourceAudit counts frame outcomes for one source.
+type SourceAudit struct {
+	Fetched, Cached, Stale, Errors int
+	LastAt                         time.Time
+	LastError                      string
+	LastErrorAt                    time.Time
+}
+
+// AuditSummary counts frame outcomes per source ("bmatraffic", "itic") from
+// the last maxBytes of audit.jsonl, plus the time of the newest entry per source.
+func (s *Store) AuditSummary(maxBytes int64) (map[string]*SourceAudit, error) {
+	s.auditMu.Lock()
+	defer s.auditMu.Unlock()
+	out := map[string]*SourceAudit{}
+	f, err := os.Open(filepath.Join(s.root, "audit.jsonl"))
+	if errors.Is(err, os.ErrNotExist) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	start := max(int64(0), info.Size()-maxBytes)
+	buf := make([]byte, info.Size()-start)
+	if _, err := f.ReadAt(buf, start); err != nil {
+		return nil, err
+	}
+	lines := strings.Split(string(buf), "\n")
+	if start > 0 && len(lines) > 0 {
+		lines = lines[1:] // first line may be cut in half
+	}
+	for _, line := range lines {
+		var e AuditEntry
+		if line == "" || json.Unmarshal([]byte(line), &e) != nil {
+			continue
+		}
+		source, _, ok := strings.Cut(e.Camera, ":")
+		if !ok {
+			continue
+		}
+		a := out[source]
+		if a == nil {
+			a = &SourceAudit{}
+			out[source] = a
+		}
+		switch e.Outcome {
+		case "fetched":
+			a.Fetched++
+		case "cached":
+			a.Cached++
+		case "stale":
+			a.Stale++
+		case "error":
+			a.Errors++
+			a.LastError = e.Detail
+			a.LastErrorAt = e.At
+		}
+		if e.At.After(a.LastAt) {
+			a.LastAt = e.At
+		}
+	}
+	return out, nil
+}
+
 // Audit appends one entry to audit.jsonl.
 func (s *Store) Audit(e AuditEntry) error {
 	line, err := json.Marshal(e)

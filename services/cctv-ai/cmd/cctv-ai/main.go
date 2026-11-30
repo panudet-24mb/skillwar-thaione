@@ -7,6 +7,8 @@
 //	cctv-ai context <key|id>         print the context the AI core would get
 //	cctv-ai water <station code>     water level plus frames of the cameras around the station
 //	cctv-ai flood                    every station at warning or critical level, with nearby frames
+//	cctv-ai tools                    print the tool definitions (OpenAI format) for the AI core
+//	cctv-ai call <tool> [json]       run one tool call the way the AI core would
 //
 // Settings come from environment variables (see README.md).
 package main
@@ -34,6 +36,7 @@ import (
 	"github.com/panudet-24mb/skillwar-thaione/services/cctv-ai/internal/source/bmawater"
 	"github.com/panudet-24mb/skillwar-thaione/services/cctv-ai/internal/source/itic"
 	"github.com/panudet-24mb/skillwar-thaione/services/cctv-ai/internal/store"
+	"github.com/panudet-24mb/skillwar-thaione/services/cctv-ai/internal/tools"
 )
 
 func env(name, def string) string {
@@ -142,7 +145,7 @@ func printWater(wc model.WaterContext) {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: cctv-ai serve | refresh | search [words...] | fetch <key|id>... | context <key|id> | water <code> [radius_km] | flood [radius_km]")
+	fmt.Fprintln(os.Stderr, "usage: cctv-ai serve | refresh | search [words...] | fetch <key|id>... | context <key|id> | water <code> [radius_km] | flood [radius_km] | tools | call <tool> [json]")
 }
 
 func main() {
@@ -290,6 +293,30 @@ func run(ctx context.Context, log *slog.Logger, cmd string, args []string) error
 		for _, wc := range list {
 			printWater(wc)
 		}
+		return nil
+	case "tools":
+		printJSON(map[string]any{"system_prompt": tools.SystemPrompt, "tools": tools.OpenAI()})
+		return nil
+	case "call":
+		if len(args) < 1 || len(args) > 2 {
+			return errors.New(`call needs a tool name and optional JSON arguments, e.g. call search_cameras '{"q":"สีลม"}'`)
+		}
+		raw := "{}"
+		if len(args) == 2 {
+			raw = args[1]
+		}
+		res, err := tools.Call(ctx, svc, args[0], json.RawMessage(raw), tools.Options{Caller: "cli"})
+		if err != nil {
+			return err
+		}
+		// Print the result without the base64 data so it stays readable.
+		var pretty any
+		_ = json.Unmarshal([]byte(res.Content), &pretty)
+		imgs := make([]map[string]any, len(res.Images))
+		for i, im := range res.Images {
+			imgs[i] = map[string]any{"camera_key": im.CameraKey, "captured_at": im.CapturedAt, "size": fmt.Sprintf("%dx%d", im.Width, im.Height), "data_url_bytes": len(im.DataURL)}
+		}
+		printJSON(map[string]any{"name": res.Name, "content": pretty, "images": imgs})
 		return nil
 	default:
 		usage()

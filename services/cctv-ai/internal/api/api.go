@@ -18,6 +18,7 @@ import (
 
 	"github.com/panudet-24mb/skillwar-thaione/services/cctv-ai/internal/apperr"
 	"github.com/panudet-24mb/skillwar-thaione/services/cctv-ai/internal/service"
+	"github.com/panudet-24mb/skillwar-thaione/services/cctv-ai/internal/tools"
 )
 
 // FramesPrefix is the URL prefix that serves stored frame files.
@@ -48,7 +49,11 @@ func New(svc *service.Service, framesRoot, apiKey string, log *slog.Logger) http
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	mux.HandleFunc("GET /{$}", s.dashboard)
+	mux.HandleFunc("GET /v1/sources", s.sources)
+	mux.HandleFunc("GET /v1/dashboard/stations", s.stationTable)
 	mux.HandleFunc("GET /v1/tools", s.tools)
+	mux.HandleFunc("POST /v1/tools/call", s.callTool)
 	mux.HandleFunc("GET /v1/cameras", s.searchCameras)
 	mux.HandleFunc("GET /v1/cameras/{key}", s.getCamera)
 	mux.HandleFunc("GET /v1/cameras/{key}/frame", s.getFrame)
@@ -64,7 +69,8 @@ func New(svc *service.Service, framesRoot, apiKey string, log *slog.Logger) http
 func (s *Server) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		if s.apiKey != "" && r.URL.Path != "/healthz" {
+		// The dashboard page itself holds no data; it sends the key on its API calls.
+		if s.apiKey != "" && r.URL.Path != "/healthz" && r.URL.Path != "/" {
 			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 			if subtle.ConstantTimeCompare([]byte(got), []byte(s.apiKey)) != 1 {
 				writeError(w, http.StatusUnauthorized, "missing or wrong API key")
@@ -157,7 +163,7 @@ func (s *Server) searchCameras(w http.ResponseWriter, r *http.Request) {
 	if radius != nil {
 		q.RadiusKM = *radius
 	}
-	if q.Limit, err = intParam(r, "limit", 20, 600); err != nil {
+	if q.Limit, err = intParam(r, "limit", 20, 2000); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -332,60 +338,42 @@ func (s *Server) serveFrame(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, path)
 }
 
-// tools describes the endpoints as function-calling tools for the AI core.
+// tools returns the tool definitions in the OpenAI "tools" format with the
+// system prompt that explains them, for local models such as Qwen.
 func (s *Server) tools(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"notice": service.Notice,
-		"tools": []map[string]any{
-			{
-				"name":        "search_cameras",
-				"description": "Find public Bangkok cameras by place words (Thai or English) and/or near a point. Returns camera keys.",
-				"http":        "GET /v1/cameras?q={q}&lat={lat}&lng={lng}&radius_km={radius_km}&limit={limit}",
-				"parameters": map[string]any{"type": "object", "properties": map[string]any{
-					"q":         map[string]any{"type": "string", "description": "place words, e.g. สีลม or Rama 9"},
-					"lat":       map[string]any{"type": "number"},
-					"lng":       map[string]any{"type": "number"},
-					"radius_km": map[string]any{"type": "number"},
-					"limit":     map[string]any{"type": "integer", "minimum": 1, "maximum": 600},
-				}},
-			},
-			{
-				"name":        "get_camera_context",
-				"description": "Latest frame of one camera plus water-level stations within radius_km. Use the frame URL as the image input for analysis.",
-				"http":        "GET /v1/cameras/{key}/context?radius_km={radius_km}",
-				"parameters": map[string]any{"type": "object", "required": []string{"key"}, "properties": map[string]any{
-					"key":       map[string]any{"type": "string", "description": "camera key such as bmatraffic:603"},
-					"radius_km": map[string]any{"type": "number", "default": 3},
-				}},
-			},
-			{
-				"name":        "get_water_levels",
-				"description": "Water-level stations near a point with level, warning and critical thresholds in metres.",
-				"http":        "GET /v1/water-stations?lat={lat}&lng={lng}&radius_km={radius_km}&limit={limit}",
-				"parameters": map[string]any{"type": "object", "required": []string{"lat", "lng"}, "properties": map[string]any{
-					"lat": map[string]any{"type": "number"}, "lng": map[string]any{"type": "number"},
-					"radius_km": map[string]any{"type": "number"}, "limit": map[string]any{"type": "integer"},
-				}},
-			},
-			{
-				"name":        "get_water_station_context",
-				"description": "One water-level station with its flood level and the latest frames of the street cameras around it.",
-				"http":        "GET /v1/water-stations/{code}/context?radius_km={radius_km}&cameras={cameras}",
-				"parameters": map[string]any{"type": "object", "required": []string{"code"}, "properties": map[string]any{
-					"code":      map[string]any{"type": "string", "description": "station code such as WL.SRE.01"},
-					"radius_km": map[string]any{"type": "number", "default": 1},
-					"cameras":   map[string]any{"type": "integer", "default": 3, "maximum": 10},
-				}},
-			},
-			{
-				"name":        "flood_watch",
-				"description": "Every water-level station at warning or critical level, worst first, each with the latest frames of nearby street cameras.",
-				"http":        "GET /v1/flood-watch?radius_km={radius_km}&cameras={cameras}",
-				"parameters": map[string]any{"type": "object", "properties": map[string]any{
-					"radius_km": map[string]any{"type": "number", "default": 1},
-					"cameras":   map[string]any{"type": "integer", "default": 3, "maximum": 10},
-				}},
-			},
-		},
+		"format":        "openai",
+		"system_prompt": tools.SystemPrompt,
+		"tools":         tools.OpenAI(),
+		"call":          "POST /v1/tools/call with {\"name\": ..., \"arguments\": ...}",
 	})
+}
+
+type toolCallRequest struct {
+	Name         string          `json:"name"`
+	Arguments    json.RawMessage `json:"arguments"`
+	MaxImages    int             `json:"max_images"`
+	ImageMaxSide int             `json:"image_max_side"`
+}
+
+// callTool runs one tool call the model made and returns its result and images.
+func (s *Server) callTool(w http.ResponseWriter, r *http.Request) {
+	var req toolCallRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "body must be JSON like {\"name\": \"search_cameras\", \"arguments\": {\"q\": \"สีลม\"}}")
+		return
+	}
+	if strings.TrimSpace(req.Name) == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	res, err := tools.Call(r.Context(), s.svc, req.Name, req.Arguments, tools.Options{
+		Caller: caller(r), MaxImages: req.MaxImages, ImageMaxSide: req.ImageMaxSide,
+	})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }

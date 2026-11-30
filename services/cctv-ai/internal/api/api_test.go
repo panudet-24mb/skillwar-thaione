@@ -8,6 +8,7 @@ import (
 	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -139,5 +140,94 @@ func TestAPIKey(t *testing.T) {
 	}
 	if got := do(h, "/healthz", "").Code; got != http.StatusOK {
 		t.Fatalf("healthz must stay open: %d", got)
+	}
+}
+
+func post(h http.Handler, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestToolsEndpoints(t *testing.T) {
+	h := newServer(t, "", false)
+	var defs struct {
+		Format       string           `json:"format"`
+		SystemPrompt string           `json:"system_prompt"`
+		Tools        []map[string]any `json:"tools"`
+	}
+	if err := json.Unmarshal(do(h, "/v1/tools", "").Body.Bytes(), &defs); err != nil {
+		t.Fatal(err)
+	}
+	if defs.Format != "openai" || defs.SystemPrompt == "" || len(defs.Tools) != 5 {
+		t.Fatalf("tools = %+v", defs)
+	}
+	rec := post(h, "/v1/tools/call", `{"name":"get_camera_context","arguments":"{\"key\":\"603\"}"}`)
+	var res struct {
+		Content string `json:"content"`
+		Images  []struct {
+			DataURL string `json:"data_url"`
+		} `json:"images"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	if len(res.Images) != 1 || !strings.HasPrefix(res.Images[0].DataURL, "data:image/jpeg;base64,") {
+		t.Fatalf("images = %+v", res.Images)
+	}
+	for body, want := range map[string]int{
+		`not json`:                      http.StatusBadRequest,
+		`{"arguments":{}}`:              http.StatusBadRequest,
+		`{"name":"nope"}`:               http.StatusNotFound,
+		`{"name":"get_camera_context"}`: http.StatusBadRequest,
+	} {
+		if got := post(h, "/v1/tools/call", body).Code; got != want {
+			t.Errorf("%s: status %d, want %d", body, got, want)
+		}
+	}
+}
+
+func TestDashboardAndSources(t *testing.T) {
+	h := newServer(t, "secret", false)
+	page := do(h, "/", "")
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "ตารางกล้อง") || !strings.Contains(page.Body.String(), "ตารางระดับน้ำ") {
+		t.Fatalf("dashboard page: %d", page.Code)
+	}
+	if do(h, "/v1/sources", "").Code != http.StatusUnauthorized {
+		t.Fatal("sources must need the key when one is set")
+	}
+	// Fetch one frame so the audit log has an entry for bmatraffic.
+	if got := do(h, "/v1/cameras/603/frame", "secret").Code; got != http.StatusOK {
+		t.Fatalf("frame: %d", got)
+	}
+	var out struct {
+		Sources []struct {
+			ID      string `json:"id"`
+			Items   int    `json:"items"`
+			Fetched int    `json:"frames_fetched"`
+		} `json:"sources"`
+		Unusable []struct {
+			ID    string `json:"id"`
+			Notes string `json:"notes"`
+		} `json:"unusable"`
+	}
+	rec := do(h, "/v1/sources", "secret")
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("sources: %d %s", rec.Code, rec.Body)
+	}
+	byID := map[string]int{}
+	for _, s := range out.Sources {
+		byID[s.ID] = s.Items
+		if s.ID == "bmatraffic" && s.Fetched != 1 {
+			t.Errorf("bmatraffic frames_fetched = %d, want 1", s.Fetched)
+		}
+	}
+	if byID["bmatraffic"] != 1 || len(out.Sources) != 3 || len(out.Unusable) == 0 {
+		t.Fatalf("sources = %+v", out)
+	}
+	if do(h, "/v1/dashboard/stations", "secret").Code != http.StatusOK {
+		t.Fatal("station table must answer even with no station source")
 	}
 }

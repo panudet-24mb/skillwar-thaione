@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThaiOne CCTV-AI · ข้อมูลกล้องและระดับน้ำ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600&family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600&family=IBM+Plex+Mono&display=swap">
+<style>
+:root {
+  --paper: oklch(99% 0.004 260); --surface: oklch(100% 0 0);
+  --ink: oklch(22% 0.04 265); --ink-2: oklch(46% 0.03 265);
+  --rule: oklch(91% 0.012 265); --blue: oklch(50% 0.21 264);
+  --ok: oklch(46% 0.12 150); --ok-bg: oklch(94% 0.06 150);
+  --warn: oklch(50% 0.12 60); --warn-bg: oklch(95% 0.06 85);
+  --danger: oklch(50% 0.18 28); --danger-bg: oklch(95% 0.04 28);
+  --muted: oklch(42% 0.03 265); --muted-bg: oklch(93% 0.012 265);
+  --sky: oklch(95% 0.035 230); --sky-ink: oklch(48% 0.13 235);
+  --lilac: oklch(95% 0.035 295); --lilac-ink: oklch(48% 0.17 295);
+  --mint: oklch(95% 0.045 170); --mint-ink: oklch(46% 0.1 170);
+  --display: "Anuphan", "IBM Plex Sans Thai Looped", system-ui, sans-serif;
+  --body: "IBM Plex Sans Thai Looped", "IBM Plex Sans Thai", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --r-sm: 10px; --r-md: 18px;
+  --shadow: 0 1px 0 oklch(100% 0 0 / 0.8) inset, 0 18px 40px -24px oklch(30% 0.08 265 / 0.35);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/1.6 var(--body); }
+main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 64px; }
+h1, h2 { font-family: var(--display); font-weight: 600; line-height: 1.25; margin: 0; text-wrap: balance; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.2rem; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; margin-bottom: 20px; }
+header p { margin: 4px 0 0; color: var(--ink-2); }
+button, select, input { font: inherit; color: inherit; }
+button { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); cursor: pointer; }
+button.primary { background: var(--blue); border-color: var(--blue); color: white; }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+select, input[type=search], input[type=password] { min-height: 40px; padding: 0 12px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); }
+a { color: var(--blue); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 12px; }
+.card { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 16px 18px; box-shadow: var(--shadow); }
+.card h3 { margin: 0 0 2px; font: 600 1rem/1.3 var(--display); }
+.card .big { font: 600 2rem/1.1 var(--display); font-variant-numeric: tabular-nums; margin: 8px 0 4px; }
+.card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 8px 0 0; font-size: 0.88rem; }
+.card dt { color: var(--ink-2); }
+.card dd { margin: 0; font-variant-numeric: tabular-nums; }
+.card .notes { color: var(--ink-2); font-size: 0.85rem; margin: 8px 0 0; }
+.card .err { color: var(--danger); font-size: 0.85rem; margin: 8px 0 0; overflow-wrap: anywhere; }
+.tag { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 500; white-space: nowrap; }
+.src-bmatraffic { background: var(--sky); color: var(--sky-ink); }
+.src-itic { background: var(--lilac); color: var(--lilac-ink); }
+.src-bmawater { background: var(--mint); color: var(--mint-ink); }
+.lv-critical { background: var(--danger-bg); color: var(--danger); }
+.lv-warning { background: var(--warn-bg); color: var(--warn); }
+.lv-normal { background: var(--ok-bg); color: var(--ok); }
+.lv-unknown { background: var(--muted-bg); color: var(--muted); }
+
+details.unusable { margin: 0 0 28px; color: var(--ink-2); }
+details.unusable summary { cursor: pointer; padding: 6px 0; }
+details.unusable ul { margin: 8px 0 0; padding-left: 20px; }
+details.unusable li { margin-bottom: 6px; }
+
+section.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 18px; margin-bottom: 28px; box-shadow: var(--shadow); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin: 12px 0; }
+.toolbar label { display: grid; gap: 2px; font-size: 0.85rem; color: var(--ink-2); }
+.toolbar .count { margin-left: auto; color: var(--ink-2); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.scroll { overflow: auto; max-height: 560px; border: 1px solid var(--rule); border-radius: var(--r-sm); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+caption { text-align: left; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th { position: sticky; top: 0; background: var(--paper); font-weight: 600; z-index: 1; white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.mono { font-family: var(--mono); font-size: 0.82rem; white-space: nowrap; }
+tbody tr:hover { background: oklch(97% 0.01 260); }
+td button { min-height: 32px; padding: 0 12px; font-size: 0.85rem; white-space: nowrap; }
+.empty { padding: 24px; text-align: center; color: var(--ink-2); }
+
+dialog { border: 0; border-radius: var(--r-md); padding: 0; max-width: min(960px, 96vw); box-shadow: 0 30px 80px -20px oklch(20% 0.05 265 / 0.5); }
+dialog::backdrop { background: oklch(20% 0.04 265 / 0.55); }
+dialog .head { display: flex; gap: 12px; align-items: start; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--rule); }
+dialog .head p { margin: 2px 0 0; color: var(--ink-2); font-size: 0.85rem; }
+dialog .body { padding: 14px 18px 18px; min-width: min(360px, 90vw); }
+dialog img { display: block; max-width: 100%; height: auto; border-radius: var(--r-sm); background: var(--muted-bg); }
+.status { min-height: 1.6em; color: var(--ink-2); }
+.keybar { display: none; gap: 8px; align-items: center; margin-bottom: 16px; }
+.keybar.show { display: flex; flex-wrap: wrap; }
+@media (prefers-reduced-motion: no-preference) { button { transition: background-color 120ms ease-out; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>ข้อมูลกล้องและระดับน้ำ กรุงเทพฯ</h1>
+      <p>รวมข้อมูลที่ CCTV-AI ดึงมาจากเว็บสาธารณะ แยกตามแหล่ง · <span id="updated">กำลังโหลด…</span></p>
+    </div>
+    <button id="reload" class="primary" type="button">โหลดใหม่</button>
+  </header>
+
+  <form class="keybar" id="keybar">
+    <label for="apikey">service นี้ต้องใช้ API key</label>
+    <input id="apikey" type="password" autocomplete="off" placeholder="CCTV_API_KEY">
+    <button type="submit">ใช้ key นี้</button>
+  </form>
+
+  <h2 id="src-title" style="margin-bottom:12px">แหล่งข้อมูล</h2>
+  <div class="cards" id="cards" aria-labelledby="src-title"></div>
+  <details class="unusable" id="unusable"><summary>แหล่งที่ตรวจแล้วแต่ยังใช้ไม่ได้</summary><ul></ul></details>
+
+  <section class="panel" aria-labelledby="cam-title">
+    <h2 id="cam-title">ตารางกล้อง</h2>
+    <div class="toolbar">
+      <label>แหล่ง<select id="cam-source"><option value="">ทุกแหล่ง</option></select></label>
+      <label>ค้นชื่อจุดหรือรหัส<input id="cam-q" type="search" placeholder="เช่น สีลม, พระราม 9"></label>
+      <span class="count" id="cam-count" aria-live="polite"></span>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th scope="col">แหล่ง</th><th scope="col">รหัสกล้อง</th><th scope="col">ชื่อจุด</th>
+          <th scope="col">ทิศทาง / หน่วยงาน</th><th scope="col" class="num">ละติจูด</th><th scope="col" class="num">ลองจิจูด</th><th scope="col">ภาพ</th>
+        </tr></thead>
+        <tbody id="cam-body"><tr><td colspan="7" class="empty">กำลังโหลด…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="water-title">
+    <h2 id="water-title">ตารางระดับน้ำ</h2>
+    <div class="toolbar">
+      <label>ระดับ<select id="water-level">
+        <option value="">ทุกระดับ</option><option value="critical">วิกฤต</option><option value="warning">เตือนภัย</option>
+        <option value="normal">ปกติ</option><option value="unknown">ไม่ทราบ / ขัดข้อง</option>
+      </select></label>
+      <label>ค้นชื่อคลอง เขต หรือรหัส<input id="water-q" type="search" placeholder="เช่น แสนแสบ, บางรัก"></label>
+      <span class="count" id="water-count" aria-live="polite"></span>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th scope="col">ระดับ</th><th scope="col">รหัส</th><th scope="col">จุดวัด</th><th scope="col">เขต</th>
+          <th scope="col" class="num">ระดับน้ำ (ม.)</th><th scope="col" class="num">เตือนภัย</th><th scope="col" class="num">วิกฤต</th>
+          <th scope="col" class="num">ห่างจากวิกฤต</th><th scope="col">สถานะจาก กทม.</th><th scope="col">วัดเมื่อ</th>
+        </tr></thead>
+        <tbody id="water-body"><tr><td colspan="10" class="empty">กำลังโหลด…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<dialog id="frame">
+  <div class="head">
+    <div><h2 id="frame-title" style="font-size:1.05rem"></h2><p id="frame-meta"></p></div>
+    <button type="button" id="frame-close">ปิด</button>
+  </div>
+  <div class="body"><p class="status" id="frame-status" aria-live="polite"></p><img id="frame-img" alt="" hidden></div>
+</dialog>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const SOURCE_NAMES = { bmatraffic: "กล้องจราจร กทม.", itic: "iTIC / Longdo", bmawater: "ระดับน้ำ กทม." };
+const LEVEL_NAMES = { critical: "วิกฤต", warning: "เตือนภัย", normal: "ปกติ", unknown: "ไม่ทราบ" };
+const fmtTime = (iso) => iso ? new Date(iso).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "-";
+const fmtNum = (n, d = 2) => (n === null || n === undefined) ? "-" : Number(n).toFixed(d);
+let apiKey = sessionStorage.getItem("cctvKey") || "";
+let cameras = [], stations = [];
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v; else if (k === "text") node.textContent = v; else node.setAttribute(k, v);
+  }
+  for (const c of children) node.append(c);
+  return node;
+}
+
+async function api(path, asBlob = false) {
+  const headers = apiKey ? { Authorization: "Bearer " + apiKey } : {};
+  const res = await fetch(path, { headers });
+  if (res.status === 401) { $("keybar").classList.add("show"); throw new Error("ต้องใส่ API key"); }
+  if (!res.ok) {
+    let msg = "HTTP " + res.status;
+    try { msg = (await res.json()).error || msg; } catch {}
+    throw new Error(msg);
+  }
+  return asBlob ? res.blob() : res.json();
+}
+
+function renderSources(data) {
+  const cards = $("cards");
+  cards.replaceChildren();
+  for (const s of data.sources) {
+    const card = el("article", { class: "card" });
+    card.append(el("span", { class: "tag src-" + s.id, text: s.id }));
+    card.append(el("h3", { text: s.name }));
+    card.append(el("p", { class: "big", text: s.items.toLocaleString("th-TH") }));
+    card.append(el("p", { class: "notes", style: "margin-top:0", text: s.kind === "water" ? "สถานีวัดระดับน้ำ" : "กล้องที่ใช้ได้" }));
+    const dl = el("dl");
+    const row = (k, v) => dl.append(el("dt", { text: k }), el("dd", { text: v }));
+    row("อัปเดตรายชื่อ", fmtTime(s.catalog_at));
+    if (s.kind === "water" && s.breakdown) {
+      row("วิกฤต", String(s.breakdown.critical || 0));
+      row("เตือนภัย", String(s.breakdown.warning || 0));
+      row("ปกติ", String(s.breakdown.normal || 0));
+      row("ไม่ทราบ / ขัดข้อง", String(s.breakdown.unknown || 0));
+    } else {
+      const total = s.frames_fetched + s.frame_errors;
+      row("ดึงภาพสำเร็จ", total ? `${s.frames_fetched} จาก ${total} ครั้ง` : "ยังไม่เคยดึง");
+      row("ใช้ภาพในแคช", String(s.frames_cached));
+      row("ภาพเก่า (กล้องล่ม)", String(s.frames_stale));
+      row("ดึงภาพล่าสุด", fmtTime(s.last_frame_at));
+    }
+    card.append(dl);
+    const link = el("a", { href: s.url, target: "_blank", rel: "noopener noreferrer", text: s.url });
+    card.append(el("p", { class: "notes" }, s.notes, el("br"), link));
+    if (s.last_error) card.append(el("p", { class: "err", text: "ข้อผิดพลาดล่าสุด" + (s.last_error_at ? ` (${fmtTime(s.last_error_at)})` : "") + ": " + s.last_error }));
+    cards.append(card);
+  }
+  const ul = $("unusable").querySelector("ul");
+  ul.replaceChildren(...data.unusable.map((u) => el("li", {},
+    el("strong", { text: u.name }), " · ", u.notes, " ", el("a", { href: u.url, target: "_blank", rel: "noopener noreferrer", text: "เปิดเว็บ" }))));
+  $("unusable").querySelector("summary").textContent = `แหล่งที่ตรวจแล้วแต่ยังใช้ไม่ได้ (${data.unusable.length})`;
+}
+
+function renderCameras() {
+  const src = $("cam-source").value, q = $("cam-q").value.trim().toLowerCase();
+  const rows = cameras.filter((c) => (!src || c.source === src) &&
+    (!q || [c.key, c.name_th, c.name_en, c.location, c.direction].join(" ").toLowerCase().includes(q)));
+  $("cam-count").textContent = `${rows.length.toLocaleString("th-TH")} จาก ${cameras.length.toLocaleString("th-TH")} กล้อง`;
+  const body = $("cam-body");
+  if (!rows.length) { body.replaceChildren(el("tr", {}, el("td", { colspan: "7", class: "empty", text: "ไม่พบกล้องที่ตรงกับตัวกรอง" }))); return; }
+  body.replaceChildren(...rows.map((c) => {
+    const btn = el("button", { type: "button", text: "ดูภาพ" });
+    btn.addEventListener("click", () => openFrame(c));
+    return el("tr", {},
+      el("td", {}, el("span", { class: "tag src-" + c.source, text: SOURCE_NAMES[c.source] || c.source })),
+      el("td", { class: "mono", text: c.id }),
+      el("td", { text: c.name_th || c.name_en || "-" }),
+      el("td", { text: c.direction || c.location || "-" }),
+      el("td", { class: "num", text: fmtNum(c.lat, 5) }),
+      el("td", { class: "num", text: fmtNum(c.lng, 5) }),
+      el("td", {}, btn));
+  }));
+}
+
+function renderStations() {
+  const lv = $("water-level").value, q = $("water-q").value.trim().toLowerCase();
+  const rows = stations.filter((s) => (!lv || s.flood_level === lv) &&
+    (!q || [s.code, s.name_th, s.name_en, s.short_name, s.district_th, s.district_en, s.river].join(" ").toLowerCase().includes(q)));
+  $("water-count").textContent = `${rows.length.toLocaleString("th-TH")} จาก ${stations.length.toLocaleString("th-TH")} สถานี`;
+  const body = $("water-body");
+  if (!rows.length) { body.replaceChildren(el("tr", {}, el("td", { colspan: "10", class: "empty", text: "ไม่พบสถานีที่ตรงกับตัวกรอง" }))); return; }
+  body.replaceChildren(...rows.map((s) => el("tr", {},
+    el("td", {}, el("span", { class: "tag lv-" + s.flood_level, text: LEVEL_NAMES[s.flood_level] || s.flood_level })),
+    el("td", { class: "mono", text: s.code }),
+    el("td", { text: s.name_th || s.short_name }),
+    el("td", { text: s.district_th || "-" }),
+    el("td", { class: "num", text: fmtNum(s.level_m) }),
+    el("td", { class: "num", text: fmtNum(s.warning_m) }),
+    el("td", { class: "num", text: fmtNum(s.critical_m) }),
+    el("td", { class: "num", text: s.margin_to_critical_m === null ? "-" : fmtNum(s.margin_to_critical_m) + " ม." }),
+    el("td", { text: s.status_th || "-" }),
+    el("td", { class: "num", text: fmtTime(s.measured_at) }))));
+}
+
+let frameURL = null;
+async function openFrame(c) {
+  const dlg = $("frame"), img = $("frame-img");
+  $("frame-title").textContent = c.name_th || c.key;
+  $("frame-meta").textContent = c.key;
+  $("frame-status").textContent = c.source === "itic" ? "กำลังดึงภาพจาก stream (อาจใช้ 10 ถึง 30 วินาที)…" : "กำลังดึงภาพ…";
+  img.hidden = true;
+  dlg.showModal();
+  try {
+    const meta = await api(`/v1/cameras/${encodeURIComponent(c.key)}/frame`);
+    const blob = await api(meta.url, true);
+    if (frameURL) URL.revokeObjectURL(frameURL);
+    frameURL = URL.createObjectURL(blob);
+    img.src = frameURL;
+    img.alt = "ภาพล่าสุดจากกล้อง " + (c.name_th || c.key);
+    img.hidden = false;
+    let note = `ถ่ายเมื่อ ${fmtTime(meta.captured_at)} · ${meta.width}x${meta.height}`;
+    if (meta.cached) note += " · ใช้ภาพในแคช";
+    if (meta.stale) note += " · กล้องล่ม นี่คือภาพล่าสุดที่ดึงได้";
+    $("frame-status").textContent = note;
+  } catch (err) {
+    $("frame-status").textContent = "ดึงภาพไม่สำเร็จ: " + err.message;
+  }
+}
+$("frame-close").addEventListener("click", () => $("frame").close());
+
+async function load() {
+  $("updated").textContent = "กำลังโหลด…";
+  try {
+    const [src, cams, sts] = await Promise.all([api("/v1/sources"), api("/v1/cameras?limit=2000"), api("/v1/dashboard/stations")]);
+    renderSources(src);
+    cameras = cams.cameras.map((c) => c.camera);
+    stations = sts.stations;
+    const select = $("cam-source");
+    const current = select.value;
+    select.replaceChildren(el("option", { value: "", text: "ทุกแหล่ง" }),
+      ...[...new Set(cameras.map((c) => c.source))].map((s) => el("option", { value: s, text: SOURCE_NAMES[s] || s })));
+    select.value = current;
+    renderCameras();
+    renderStations();
+    $("updated").textContent = "โหลดเมื่อ " + fmtTime(new Date().toISOString());
+  } catch (err) {
+    $("updated").textContent = "โหลดไม่สำเร็จ: " + err.message;
+  }
+}
+
+$("keybar").addEventListener("submit", (e) => {
+  e.preventDefault();
+  apiKey = $("apikey").value.trim();
+  sessionStorage.setItem("cctvKey", apiKey);
+  $("keybar").classList.remove("show");
+  load();
+});
+for (const id of ["cam-source", "cam-q"]) $(id).addEventListener("input", renderCameras);
+for (const id of ["water-level", "water-q"]) $(id).addEventListener("input", renderStations);
+$("reload").addEventListener("click", load);
+load();
+</script>
+</body>
+</html>
