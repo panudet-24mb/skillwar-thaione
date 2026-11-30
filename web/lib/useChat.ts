@@ -1,0 +1,155 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, errorMessage, getToken, type ChatEvent, type ChatSource, type CctvObservation, type FormDraft } from "./api";
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "bot";
+  text: string;
+  sources: ChatSource[];
+  cctv: CctvObservation[];
+  drafts: FormDraft[];
+  error?: string;
+  streaming: boolean;
+}
+
+const SESSION_KEY = "thaione.chat.session";
+const PENDING_DRAFT_KEY = "thaione.chat.pendingDraft";
+
+let seq = 0;
+const newId = () => `m${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+export const botMessage = (text: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+  id: newId(), role: "bot", text, sources: [], cctv: [], drafts: [], streaming: false, ...extra,
+});
+
+function applyEvent(m: ChatMessage, e: ChatEvent): ChatMessage {
+  switch (e.type) {
+    case "token":
+      return { ...m, text: m.text + e.text };
+    case "sources":
+      return { ...m, sources: e.sources };
+    case "cctv":
+      return { ...m, cctv: e.observations };
+    case "form_draft":
+      return { ...m, drafts: [...m.drafts, e.draft] };
+    case "error":
+      return { ...m, error: e.message };
+    default:
+      return m;
+  }
+}
+
+/** Keeps a draft across the login redirect so the user can still confirm it. */
+export function savePendingDraft(draft: FormDraft): void {
+  try {
+    sessionStorage.setItem(PENDING_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    /* storage full or blocked: the user can ask again after login */
+  }
+}
+
+function takePendingDraft(): FormDraft | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_DRAFT_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(PENDING_DRAFT_KEY);
+    return JSON.parse(raw) as FormDraft;
+  } catch {
+    return null;
+  }
+}
+
+export interface UseChatOptions {
+  /** Called with the full reply text once a stream ends (the avatar speaks it). */
+  onReply?: (text: string, message: ChatMessage) => void;
+  onStart?: () => void;
+}
+
+export function useChat(options: UseChatOptions = {}) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [busy, setBusy] = useState(false);
+  const sessionRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const optsRef = useRef(options);
+  useEffect(() => {
+    optsRef.current = options;
+  });
+
+  // restore the session id, earlier history (FR3.6) and a draft kept across login
+  useEffect(() => {
+    let cancelled = false;
+    const sid = localStorage.getItem(SESSION_KEY);
+    sessionRef.current = sid;
+    const pending = takePendingDraft();
+    (async () => {
+      let restored: ChatMessage[] = [];
+      if (sid && getToken()) {
+        try {
+          const history = await api.chatHistory(sid);
+          restored = history.map((h) =>
+            h.role === "user"
+              ? { ...botMessage(h.content), role: "user" as const }
+              : botMessage(h.content, { sources: h.sources ?? [] }),
+          );
+        } catch {
+          /* history is optional: start a fresh view */
+        }
+      }
+      if (pending) restored.push(botMessage("นี่คือร่างแบบฟอร์มที่ค้างไว้ ตรวจข้อมูลแล้วกดยืนยันได้เลยค่ะ", { drafts: [pending] }));
+      if (!cancelled && restored.length) setMessages((cur) => [...restored, ...cur]);
+    })();
+    return () => {
+      cancelled = true;
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const update = (id: string, fn: (m: ChatMessage) => ChatMessage) =>
+    setMessages((cur) => cur.map((m) => (m.id === id ? fn(m) : m)));
+
+  const send = useCallback(async (raw: string) => {
+    const text = raw.trim();
+    if (!text) return;
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    const user: ChatMessage = { ...botMessage(text), role: "user" };
+    const bot = botMessage("", { streaming: true });
+    let final: ChatMessage = bot;
+    setMessages((cur) => [...cur, user, bot]);
+    setBusy(true);
+    optsRef.current.onStart?.();
+    try {
+      await api.chat(text, sessionRef.current, (e) => {
+        final = applyEvent(final, e);
+        if (e.type === "done" && e.session_id) {
+          sessionRef.current = e.session_id;
+          localStorage.setItem(SESSION_KEY, e.session_id);
+        }
+        update(bot.id, (m) => applyEvent(m, e));
+      }, ctrl.signal);
+    } catch (err) {
+      if (ctrl.signal.aborted) return;
+      final = { ...final, error: errorMessage(err) };
+      update(bot.id, (m) => ({ ...m, error: errorMessage(err) }));
+    } finally {
+      if (!ctrl.signal.aborted) {
+        update(bot.id, (m) => ({ ...m, streaming: false }));
+        setBusy(false);
+        optsRef.current.onReply?.(final.error && !final.text ? final.error : final.text, final);
+      }
+    }
+  }, []);
+
+  const reset = useCallback(() => {
+    abortRef.current?.abort();
+    sessionRef.current = null;
+    localStorage.removeItem(SESSION_KEY);
+    setMessages([]);
+    setBusy(false);
+  }, []);
+
+  return { messages, busy, send, reset };
+}

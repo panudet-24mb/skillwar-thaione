@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
 import "./tokens.css";
 import "./globals.css";
 import "./app.css";
@@ -42,10 +44,20 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <p className="notice" role="note">
           <b>ระบบสาธิต</b> ยังไม่ใช่เว็บไซต์ทางราชการ การเข้าสู่ระบบใช้เบอร์โทรอย่างเดียว ยังไม่มี OTP
         </p>
-        <SiteHeader />
+        <Suspense
+          fallback={
+            <header className="nav">
+              <div className="pill"><Link href="/" className="logo"><i aria-hidden="true" />ThaiOne</Link></div>
+            </header>
+          }
+        >
+          <SiteHeader />
+        </Suspense>
         <main id="main">{children}</main>
         <ServiceWorkerRegister />
-        <RevealObserver />
+        <Suspense fallback={null}>
+          <RevealObserver />
+        </Suspense>
       </body>
     </html>
   );

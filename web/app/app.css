@@ -94,3 +94,7 @@ a.row-card:hover{box-shadow:var(--shadow-card),inset 0 0 0 1.5px var(--color-blu
 .admin-row form{display:flex;flex-wrap:wrap;gap:var(--space-2xs);align-items:end}
 .admin-row form .field{margin-top:0;flex:1;min-width:10rem}
 .doc-frame{width:100%;height:75vh;border:0;border-radius:var(--radius-md);background:var(--color-card);box-shadow:var(--shadow-card),inset 0 0 0 1px var(--color-rule)}
+
+/* cards and chips are links in the app (mockup used buttons) */
+a.chip,a.mcard,a.tile{text-decoration:none;color:var(--color-ink)}
+a.tile.ask-more{color:var(--color-blue)}
