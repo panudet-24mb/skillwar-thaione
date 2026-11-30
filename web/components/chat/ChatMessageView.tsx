@@ -3,15 +3,8 @@
 import type { CctvObservation, ChatSource } from "@/lib/api";
 import type { ChatMessage } from "@/lib/useChat";
 import { FormDraftCard } from "./FormDraftCard";
-
-const LEVEL_TH: Record<string, string> = {
-  low: "คล่องตัว", medium: "ปานกลาง", moderate: "ปานกลาง", high: "หนาแน่น", severe: "ติดขัดมาก",
-};
-
-const timeTh = (iso: string) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" });
-};
+import { CameraCards, FloodCard, LEVEL_TH, timeTh } from "./LiveCards";
+import { PipelineStrip } from "./PipelineStrip";
 
 const show = (v: unknown) => (v === null || v === undefined || v === "" ? "ไม่ระบุ" : String(v));
 const showDays = (v: unknown) => (typeof v === "number" ? `${v} วัน` : show(v));
@@ -62,12 +55,12 @@ export function CctvCard({ observations }: { observations: CctvObservation[] }) 
   );
 }
 
-export function ChatMessageView({ message }: { message: ChatMessage }) {
+export function ChatMessageView({ message, compact = false }: { message: ChatMessage; compact?: boolean }) {
   if (message.role === "user") {
     return <div className="bm me"><p>{message.text}</p></div>;
   }
   const waiting = message.streaming && !message.text && !message.error;
-  if (waiting) {
+  if (waiting && !message.trace.length) {
     return (
       <div className="bm bot typing-row" role="status" aria-label="น้องวันกำลังพิมพ์">
         <i /><i /><i />
@@ -76,12 +69,16 @@ export function ChatMessageView({ message }: { message: ChatMessage }) {
   }
   return (
     <div className="bm bot" aria-busy={message.streaming || undefined}>
+      {waiting && <div className="typing-row" aria-hidden="true"><i /><i /><i /></div>}
       {message.text && <p>{message.text}</p>}
       {message.error && (
         <p className="err-box" role="alert">
           {message.error} · ไม่แน่ใจว่าติดต่อใคร โทร 1111 หรือดูที่ info.go.th
         </p>
       )}
+      <PipelineStrip trace={message.trace} streaming={message.streaming} compact={compact} />
+      <CameraCards cameras={message.cameras} />
+      <FloodCard stations={message.flood} />
       <SourcesList sources={message.sources} />
       <CctvCard observations={message.cctv} />
       {message.drafts.map((d, i) => <FormDraftCard key={`${d.template_id}-${i}`} draft={d} />)}

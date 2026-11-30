@@ -10,11 +10,63 @@ import {
   type CctvObservation,
 } from "./sse";
 
-export type { ChatEvent, ChatSource, CctvObservation, FormDraft } from "./sse";
+export type {
+  ChatEvent,
+  ChatSource,
+  CctvObservation,
+  CctvCamera,
+  CctvAssessment,
+  FloodStation,
+  FormDraft,
+  TraceEvent,
+  TraceStep,
+} from "./sse";
 
 export const API_BASE = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1"
 ).replace(/\/+$/, "");
+
+/** Origin of the API host ("" when API_BASE is a same-origin relative path). */
+function originOf(base: string): string {
+  try {
+    return new URL(base).origin;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Makes an API-relative asset path (for example a CCTV frame_url
+ * "/api/v1/cctv/frames/asok") absolute against the API host origin.
+ * `version` (such as captured_at) is appended so a newer frame is not served from cache.
+ */
+export function apiAssetUrl(path: string, version?: string, base: string = API_BASE): string {
+  if (!path) return "";
+  const url = /^https?:\/\//i.test(path) ? path : `${originOf(base)}${path.startsWith("/") ? "" : "/"}${path}`;
+  if (!version) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}t=${encodeURIComponent(version)}`;
+}
+
+export type AlertKind = "traffic" | "flood";
+export interface Alert {
+  id: number | string;
+  kind: AlertKind | string;
+  place: string;
+  level: string;
+  message: string;
+  camera_key?: string | null;
+  frame_url?: string | null;
+  observed_at?: string | null;
+  created_at: string;
+  read: boolean;
+  public: boolean;
+}
+export interface AlertSubscription {
+  id: number | string;
+  place: string;
+  camera_key?: string | null;
+  created_at: string;
+}
 
 export type Role = "citizen" | "staff";
 export interface User {
@@ -105,7 +157,7 @@ export interface ApiClientOptions {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
   accept?: string;
@@ -164,7 +216,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
   async function json<T>(path: string, opts?: RequestOptions): Promise<T> {
     const res = await send(path, opts);
     if (res.status === 204) return undefined as T;
-    return (await res.json()) as T;
+    const text = await res.text();
+    if (!text) return undefined as T; // e.g. POST /alerts/{id}/read answering 200 with no body
+    return JSON.parse(text) as T;
   }
 
   const items = <T>(v: { items?: T[] } | T[] | null | undefined): T[] =>
@@ -196,6 +250,19 @@ export function createApiClient(options: ApiClientOptions = {}) {
       )),
     latestCctv: async () =>
       items(await json<{ items?: CctvObservation[] }>("/cctv/observations/latest")),
+
+    /** Alerts for me (when logged in) plus public alerts such as flood warnings. */
+    listAlerts: async (signal?: AbortSignal) =>
+      items(await json<{ items?: Alert[] } | Alert[]>("/alerts", { signal })),
+    markAlertRead: (id: number | string) =>
+      json<unknown>(`/alerts/${encodeURIComponent(String(id))}/read`, { method: "POST" }),
+    /** Follow a place; the API answers 404 when it has no camera for it. */
+    subscribeAlerts: (place: string) =>
+      json<AlertSubscription>("/alerts/subscriptions", { method: "POST", body: { place } }),
+    listAlertSubscriptions: async () =>
+      items(await json<{ items?: AlertSubscription[] } | AlertSubscription[]>("/alerts/subscriptions")),
+    deleteAlertSubscription: (id: number | string) =>
+      json<unknown>(`/alerts/subscriptions/${encodeURIComponent(String(id))}`, { method: "DELETE" }),
 
     listForms: async () => items(await json<{ items?: FormTemplate[] } | FormTemplate[]>("/forms")),
     getForm: (id: number | string) => json<FormTemplate>(`/forms/${encodeURIComponent(String(id))}`),
@@ -235,6 +302,8 @@ export type ApiClient = ReturnType<typeof createApiClient>;
 const TOKEN_KEY = "thaione.token";
 const USER_KEY = "thaione.user";
 export const AUTH_EVENT = "thaione:auth";
+/** Fired after a new subscription so the alerts bell refreshes without waiting for its next poll. */
+export const ALERTS_REFRESH_EVENT = "thaione:alerts-refresh";
 
 function storage(): Storage | null {
   try {

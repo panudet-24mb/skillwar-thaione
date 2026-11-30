@@ -1,7 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, errorMessage, getToken, type ChatEvent, type ChatSource, type CctvObservation, type FormDraft } from "./api";
+import {
+  api,
+  errorMessage,
+  getToken,
+  type ChatEvent,
+  type ChatSource,
+  type CctvCamera,
+  type CctvObservation,
+  type FloodStation,
+  type FormDraft,
+  type TraceEvent,
+} from "./api";
 
 export interface ChatMessage {
   id: string;
@@ -9,6 +20,11 @@ export interface ChatMessage {
   text: string;
   sources: ChatSource[];
   cctv: CctvObservation[];
+  /** cameras the orchestrator looked at, with the live frame and the model's assessment */
+  cameras: CctvCamera[];
+  flood: FloodStation[];
+  /** classify, retrieve, generate steps in arrival order */
+  trace: TraceEvent[];
   drafts: FormDraft[];
   error?: string;
   streaming: boolean;
@@ -21,17 +37,21 @@ let seq = 0;
 const newId = () => `m${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 export const botMessage = (text: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
-  id: newId(), role: "bot", text, sources: [], cctv: [], drafts: [], streaming: false, ...extra,
+  id: newId(), role: "bot", text, sources: [], cctv: [], cameras: [], flood: [], trace: [], drafts: [], streaming: false, ...extra,
 });
 
-function applyEvent(m: ChatMessage, e: ChatEvent): ChatMessage {
+export function applyEvent(m: ChatMessage, e: ChatEvent): ChatMessage {
   switch (e.type) {
     case "token":
       return { ...m, text: m.text + e.text };
+    case "trace":
+      return { ...m, trace: [...m.trace, e.trace] };
     case "sources":
       return { ...m, sources: e.sources };
     case "cctv":
-      return { ...m, cctv: e.observations };
+      return { ...m, cctv: e.observations, cameras: e.cameras };
+    case "flood":
+      return { ...m, flood: e.stations };
     case "form_draft":
       return { ...m, drafts: [...m.drafts, e.draft] };
     case "error":

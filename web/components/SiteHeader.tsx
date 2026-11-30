@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { clearSession } from "@/lib/api";
 import { useSession } from "@/lib/useSession";
+import { AlertsBell } from "./AlertsBell";
 
 const FONT_SIZES = [
   { value: "100%", label: "ตัวอักษรเล็ก", style: { fontSize: "0.8rem" } },
@@ -95,6 +96,7 @@ export function SiteHeader() {
             <span className="lbl-long">คุยกับ </span>avatar
           </Link>
         </nav>
+        <AlertsBell />
         <div className="fs" role="group" aria-label="ขนาดตัวอักษร">
           {FONT_SIZES.map((f) => (
             <button
