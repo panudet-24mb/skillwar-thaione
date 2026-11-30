@@ -54,8 +54,23 @@ make dev                                 # postgres + cctv-ai + ocr + api + web 
 | `CCTV_AI_KEY` | key ของ cctv-ai ส่งเป็น `Authorization: Bearer` (`make cctv` ส่งค่านี้ให้ cctv-ai เป็น `CCTV_API_KEY`) | ว่าง (ไม่ใช้ key) |
 | `ALERT_INTERVAL` | รอบตรวจแจ้งเตือน เช่น `3m`, `90s` (`0` = ปิด) รอบแรกเริ่ม 20 วินาทีหลัง API เริ่ม | `3m` |
 | `TEST_DATABASE_URL` | ฐานข้อมูลสำหรับเทสต์ store (ไม่ตั้ง = ข้ามเทสต์นั้น) | ว่าง |
+| `OCR_URL` | service OCR บัตรประชาชน (`ocr/`) | `http://127.0.0.1:8091` |
+| `NATIONAL_ID_SECRET` | key ของ HMAC และการเข้ารหัสเลขบัตร (ห้ามเปลี่ยนหลังมีผู้ใช้) | ใช้ `JWT_SECRET` |
+| `KIOSK_DATA_KEY` | hex 64 ตัว เข้ารหัสค่าที่กรอกในตู้ kiosk | ได้จาก `JWT_SECRET` (สำหรับพัฒนาเท่านั้น) |
+| `ELEVENLABS_API_KEY` | key ของ ElevenLabs สำหรับเสียงพูด `POST /tts` ใส่ใน `backend/.env` เท่านั้น ห้าม commit | ว่าง (= `/tts` ตอบ 503 และเว็บใช้เสียงของเบราว์เซอร์) |
+| `ELEVENLABS_VOICE_ID` | เสียงที่ใช้ | `cgSgspJ2msm6clMCkdW9` |
+| `ELEVENLABS_MODEL` | โมเดลเสียง | `eleven_flash_v2_5` |
+| `TTS_CACHE_DIR` | โฟลเดอร์เก็บเสียงที่สร้างแล้ว (`<sha256>.mp3`, ไม่อยู่ใน git) | `data/tts` |
 
 เว็บ (`web/.env.local`): `NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1`
+
+## เสียงพูดจาก ElevenLabs
+
+น้องวันในหน้า `/avatar` (ตู้ kiosk) อ่านคำตอบด้วยเสียง ElevenLabs และหน้า `/chat` มีปุ่ม "ฟัง" ใต้คำตอบของบอททุกข้อความ เว็บเรียก `POST /api/v1/tts` `{"text":"..."}` (สูงสุด 600 ตัวอักษร, คำตอบยาวแบ่งส่งทีละไม่เกิน 500 ตัวอักษร) ได้ `audio/mpeg` กลับมา ก่อนอ่านเว็บตัดบรรทัด `ที่มา: ...` และแท็ก `[S1]` ออก ถ้าเรียก `/tts` ไม่ได้ (ไม่มี key, เกินโควตา, เน็ตหลุด) จะใช้ speechSynthesis th-TH ของเบราว์เซอร์แทน ประโยคคงที่ของน้องวัน (ทักทาย, ไมค์ใช้ไม่ได้) ยังใช้ไฟล์เสียงที่อัดไว้ใน `web/public/assets/voice`
+
+- API เก็บเสียงที่สร้างแล้วใน `backend/data/tts/<sha256 ของ voice+model+ข้อความ>.mp3` ข้อความเดิมครั้งต่อไปไม่เรียก ElevenLabs อีก (header `X-TTS-Cache: hit`)
+- จำกัด 30 ครั้งต่อนาทีต่อ IP (เกินได้ 429 `rate_limited`) เพื่อไม่ให้ key ถูกใช้จนหมดโควตา ElevenLabs ไม่ตอบใน 20 วินาทีได้ 502 `tts_failed`
+- ทดสอบ: `curl -s -o /tmp/hi.mp3 -w '%{http_code} %{size_download} %{time_total}\n' -H 'Content-Type: application/json' -d '{"text":"สวัสดีค่ะ"}' http://localhost:8080/api/v1/tts`
 
 ## เข้าสู่ระบบด้วยบัตรประชาชน
 

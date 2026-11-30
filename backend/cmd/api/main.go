@@ -21,6 +21,7 @@ import (
 	"thaione/backend/internal/sealbox"
 	"thaione/backend/internal/seed"
 	"thaione/backend/internal/store"
+	"thaione/backend/internal/tts"
 )
 
 func main() {
@@ -100,6 +101,9 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Lo
 	if err != nil {
 		return err
 	}
+	if cfg.ElevenLabsKey == "" {
+		log.Warn("ELEVENLABS_API_KEY not set: POST /tts answers 503 and the web falls back to browser speech")
+	}
 	handler := api.New(api.Deps{
 		Store:      st,
 		Assistant:  ai.NewAssistant(llm, st, log).WithCCTV(cctv, vision),
@@ -112,6 +116,12 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Lo
 		CCTVAPIKey: cfg.CCTVAPIKey,
 		Kiosk:      st,
 		Seal:       box,
+		TTS: tts.New(tts.Options{
+			APIKey:  cfg.ElevenLabsKey,
+			VoiceID: cfg.ElevenLabsVoice,
+			Model:   cfg.ElevenLabsModel,
+			Dir:     cfg.TTSCacheDir,
+		}),
 		WebOrigins: cfg.WebOrigins,
 		Log:        log,
 	})

@@ -33,6 +33,12 @@ type Config struct {
 	NationalIDSecret string
 	// KioskDataKey is the 64-hex AES key for kiosk drafts; empty derives one from JWT_SECRET (development only).
 	KioskDataKey string
+	// ElevenLabs text-to-speech for POST /tts; an empty key turns it off (503).
+	ElevenLabsKey   string
+	ElevenLabsVoice string
+	ElevenLabsModel string
+	// TTSCacheDir holds generated clips as <sha256>.mp3.
+	TTSCacheDir string
 }
 
 const defaultAlertInterval = 3 * time.Minute
@@ -40,20 +46,24 @@ const defaultAlertInterval = 3 * time.Minute
 // Load reads the environment. Secrets have no defaults.
 func Load() (Config, error) {
 	c := Config{
-		Port:         getenv("PORT", "8080"),
-		DatabaseURL:  os.Getenv("DATABASE_URL"),
-		JWTSecret:    os.Getenv("JWT_SECRET"),
-		CCTVAPIKey:   os.Getenv("CCTV_API_KEY"),
-		StaffPhones:  splitList(os.Getenv("STAFF_PHONES")),
-		OllamaURL:    strings.TrimRight(getenv("OLLAMA_URL", "http://localhost:11434"), "/"),
-		OllamaModel:  getenv("OLLAMA_MODEL", "qwen3.5:9b"),
-		OllamaThink:  os.Getenv("OLLAMA_THINK"),
-		HandbookCSV:  getenv("HANDBOOK_CSV", "../research/onegov/data/service-handbook-opdc.csv"),
-		WebOrigins:   splitList(getenv("WEB_ORIGIN", "http://localhost:3000")),
-		CCTVAIURL:    strings.TrimRight(getenv("CCTV_AI_URL", "http://127.0.0.1:8090"), "/"),
-		CCTVAIKey:    os.Getenv("CCTV_AI_KEY"),
-		OCRURL:       strings.TrimRight(getenv("OCR_URL", "http://127.0.0.1:8091"), "/"),
-		KioskDataKey: os.Getenv("KIOSK_DATA_KEY"),
+		Port:            getenv("PORT", "8080"),
+		DatabaseURL:     os.Getenv("DATABASE_URL"),
+		JWTSecret:       os.Getenv("JWT_SECRET"),
+		CCTVAPIKey:      os.Getenv("CCTV_API_KEY"),
+		StaffPhones:     splitList(os.Getenv("STAFF_PHONES")),
+		OllamaURL:       strings.TrimRight(getenv("OLLAMA_URL", "http://localhost:11434"), "/"),
+		OllamaModel:     getenv("OLLAMA_MODEL", "qwen3.5:9b"),
+		OllamaThink:     os.Getenv("OLLAMA_THINK"),
+		HandbookCSV:     getenv("HANDBOOK_CSV", "../research/onegov/data/service-handbook-opdc.csv"),
+		WebOrigins:      splitList(getenv("WEB_ORIGIN", "http://localhost:3000")),
+		CCTVAIURL:       strings.TrimRight(getenv("CCTV_AI_URL", "http://127.0.0.1:8090"), "/"),
+		CCTVAIKey:       os.Getenv("CCTV_AI_KEY"),
+		OCRURL:          strings.TrimRight(getenv("OCR_URL", "http://127.0.0.1:8091"), "/"),
+		KioskDataKey:    os.Getenv("KIOSK_DATA_KEY"),
+		ElevenLabsKey:   os.Getenv("ELEVENLABS_API_KEY"),
+		ElevenLabsVoice: getenv("ELEVENLABS_VOICE_ID", "cgSgspJ2msm6clMCkdW9"),
+		ElevenLabsModel: getenv("ELEVENLABS_MODEL", "eleven_flash_v2_5"),
+		TTSCacheDir:     getenv("TTS_CACHE_DIR", "data/tts"),
 	}
 	c.NationalIDSecret = getenv("NATIONAL_ID_SECRET", c.JWTSecret)
 	interval, err := parseInterval(os.Getenv("ALERT_INTERVAL"))

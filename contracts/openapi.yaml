@@ -15,6 +15,8 @@ tags:
   - name: system
   - name: auth
   - name: chat
+  - name: tts
+    description: เสียงพูดน้องวันจาก ElevenLabs (FR7.4)
   - name: cctv
   - name: alerts
   - name: forms
@@ -485,6 +487,51 @@ paths:
                 event: done
                 data: {"session_id":"9f2c..."}
         '400': { $ref: '#/components/responses/BadRequest' }
+  /tts:
+    post:
+      tags: [tts]
+      summary: แปลงข้อความเป็นเสียงพูด (ElevenLabs) ไม่ต้องเข้าสู่ระบบ จำกัด 30 ครั้งต่อนาทีต่อ IP
+      description: |
+        คืน MP3 (mp3_44100_64) จาก ElevenLabs เสียง `ELEVENLABS_VOICE_ID` โมเดล `ELEVENLABS_MODEL`
+        เก็บไฟล์ไว้ตาม sha256 ของ voice+model+ข้อความ ข้อความเดิมครั้งต่อไปตอบจาก cache (`X-TTS-Cache: hit`)
+        เว็บตัดบรรทัด `ที่มา:` และแท็ก `[S1]` ก่อนส่ง และใช้ speechSynthesis เมื่อได้ error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 600, example: สวัสดีค่ะ }
+      responses:
+        '200':
+          description: เสียง MP3
+          headers:
+            X-TTS-Cache: { schema: { type: string, enum: [hit, miss] } }
+          content:
+            audio/mpeg:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429':
+          description: เรียกถี่เกินไป (header Retry-After 60)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: rate_limited, message: "ขอเสียงถี่เกินไป รอสักครู่แล้วลองใหม่" }
+        '502':
+          description: ElevenLabs ผิดพลาดหรือไม่ตอบใน 20 วินาที
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: tts_failed, message: "สร้างเสียงไม่สำเร็จ ลองใหม่อีกครั้ง" }
+        '503':
+          description: ไม่ได้ตั้ง ELEVENLABS_API_KEY
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: tts_unavailable, message: "ระบบเสียงพูดยังไม่ได้ตั้งค่า (ELEVENLABS_API_KEY)" }
   /chat/history:
     get:
       tags: [chat]

@@ -66,8 +66,10 @@ type Deps struct {
 	IDVault    *auth.IDVault
 	CCTVAPIKey string
 	// Kiosk and Seal enable the kiosk endpoints; both nil turns them off.
-	Kiosk      KioskStore
-	Seal       *sealbox.Box
+	Kiosk KioskStore
+	Seal  *sealbox.Box
+	// TTS reads answers aloud (POST /tts); nil answers 503.
+	TTS        Speaker
 	WebOrigins []string
 	Log        *slog.Logger
 	Now        func() time.Time
@@ -78,6 +80,7 @@ type Server struct {
 	Deps
 	log      *slog.Logger
 	sessions *sessionStore
+	ttsLimit *rateLimiter
 }
 
 // New builds the HTTP handler.
@@ -85,7 +88,7 @@ func New(d Deps) http.Handler {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	s := &Server{Deps: d, log: d.Log, sessions: newSessionStore(1000, time.Hour)}
+	s := &Server{Deps: d, log: d.Log, sessions: newSessionStore(1000, time.Hour), ttsLimit: newRateLimiter(ttsPerMinute, time.Minute)}
 	mux := http.NewServeMux()
 	s.routes(mux)
 	return s.recoverPanics(s.cors(mux))
@@ -100,6 +103,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"/me", s.withUser(s.handleMe))
 	mux.HandleFunc("POST "+p+"/chat", s.handleChat)
 	mux.HandleFunc("GET "+p+"/chat/history", s.withUser(s.handleChatHistory))
+	mux.HandleFunc("POST "+p+"/tts", s.handleTTS)
 	mux.HandleFunc("POST "+p+"/cctv/observations", s.handleCreateObservation)
 	mux.HandleFunc("GET "+p+"/cctv/observations/latest", s.handleLatestObservations)
 	mux.HandleFunc("GET "+p+"/cctv/frames/{key}", s.handleFrame)

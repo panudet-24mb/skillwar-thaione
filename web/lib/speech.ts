@@ -1,7 +1,9 @@
 /**
- * Thai speech in and out for the avatar mode (FR7.4): Web Speech recognition (th-TH)
- * and speechSynthesis (th-TH), with recorded clips for the fixed phrases from the mockup.
+ * Thai speech in and out for the avatar mode (FR7.4): Web Speech recognition (th-TH),
+ * the ElevenLabs voice from POST /tts for replies, recorded clips for the fixed phrases from
+ * the mockup, and speechSynthesis (th-TH) when neither is available.
  */
+import { API_BASE } from "./api";
 
 /* Minimal typings: Web Speech recognition is not in every TypeScript DOM lib. */
 export interface RecognitionResultEvent {
@@ -65,15 +67,188 @@ export function chunkForSpeech(text: string, max = 180): string[] {
   return out;
 }
 
+/**
+ * Text as it should be read aloud: drops the "ที่มา: ..." source line, [S1] citation tags,
+ * markdown marks and links, so the voice reads only the answer.
+ */
+export function cleanForSpeech(text: string): string {
+  return text
+    .replace(/[^\S\n]*\**\s*(?:แหล่ง)?ที่มา\s*\**\s*[:：][^\n]*/g, "")
+    .replace(/\[S\d+\]/gi, "")
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|\/)[^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[*#_`>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** ElevenLabs accepts up to 600 characters per request (POST /tts); stay under it. */
+export const VOICE_CHUNK = 500;
+
+/** Fetches one MP3 clip from the core API (ElevenLabs behind a server cache). */
+export async function fetchVoice(text: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await fetch(`${API_BASE}/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+    signal,
+  });
+  if (!res.ok) throw new Error(`tts ${res.status}`);
+  const blob = await res.blob();
+  if (!blob.size) throw new Error("tts empty");
+  return blob;
+}
+
+export interface VoiceHooks {
+  onStart?: () => void;
+  onEnd?: () => void;
+  /** Called with the text not yet spoken when /tts or playback fails. */
+  onFail: (rest: string) => void;
+}
+
+/**
+ * Plays text with the ElevenLabs voice, chunk by chunk, fetching the next chunk while one plays.
+ * Returns stop(); after stop no hook is called.
+ */
+export function playVoice(text: string, hooks: VoiceHooks): { stop: () => void } {
+  const parts = chunkForSpeech(cleanForSpeech(text), VOICE_CHUNK).flatMap((p) => {
+    const out: string[] = [];
+    for (let i = 0; i < p.length; i += VOICE_CHUNK) out.push(p.slice(i, i + VOICE_CHUNK));
+    return out;
+  });
+  const ctrl = new AbortController();
+  let stopped = false;
+  let audio: HTMLAudioElement | null = null;
+  let url: string | null = null;
+  let settle: ((ok: boolean) => void) | null = null;
+  const dropUrl = () => {
+    if (url) URL.revokeObjectURL(url);
+    url = null;
+  };
+  const stop = () => {
+    stopped = true;
+    ctrl.abort();
+    if (audio) {
+      audio.onended = audio.onerror = null;
+      audio.pause();
+      audio = null;
+    }
+    dropUrl();
+    settle?.(false);
+  };
+  const get = (i: number) => {
+    const p = fetchVoice(parts[i], ctrl.signal);
+    p.catch(() => {}); // handled when awaited
+    return p;
+  };
+
+  void (async () => {
+    if (!parts.length) {
+      hooks.onEnd?.();
+      return;
+    }
+    let next = get(0);
+    for (let i = 0; i < parts.length; i++) {
+      let blob: Blob;
+      try {
+        blob = await next;
+      } catch {
+        if (!stopped) hooks.onFail(parts.slice(i).join(" "));
+        return;
+      }
+      if (stopped) return;
+      if (i + 1 < parts.length) next = get(i + 1);
+      dropUrl();
+      url = URL.createObjectURL(blob);
+      const a = new Audio(url);
+      audio = a;
+      const ok = await new Promise<boolean>((resolve) => {
+        settle = resolve;
+        a.onended = () => resolve(true);
+        a.onerror = () => resolve(false);
+        a.play().then(() => { if (i === 0) hooks.onStart?.(); }, () => resolve(false));
+      });
+      settle = null;
+      if (stopped) return;
+      if (!ok) {
+        audio = null;
+        dropUrl();
+        hooks.onFail(parts.slice(i).join(" "));
+        return;
+      }
+    }
+    audio = null;
+    dropUrl();
+    hooks.onEnd?.();
+  })();
+  return { stop };
+}
+
+let current: { stop: () => void } | null = null;
+let currentEnd: (() => void) | undefined;
+
+/** Stops whatever speakWithVoice is playing (voice clip or speechSynthesis) and tells its caller. */
+export function stopVoice() {
+  current?.stop();
+  current = null;
+  if (canSpeak()) speechSynthesis.cancel();
+  const end = currentEnd;
+  currentEnd = undefined;
+  end?.();
+}
+
+/**
+ * Reads a reply aloud with the ElevenLabs voice; falls back to speechSynthesis th-TH
+ * when /tts is not available. Stops any reply already playing first.
+ */
+export function speakWithVoice(text: string, hooks: { onStart?: () => void; onEnd?: () => void } = {}) {
+  stopVoice();
+  let ended = false;
+  const onEnd = () => {
+    if (ended) return;
+    ended = true;
+    if (currentEnd === onEnd) currentEnd = undefined;
+    hooks.onEnd?.();
+  };
+  currentEnd = onEnd;
+  const handle = playVoice(text, {
+    onStart: hooks.onStart,
+    onEnd,
+    onFail: (rest) => {
+      if (current !== handle) return;
+      current = null;
+      if (!canSpeak()) {
+        onEnd();
+        return;
+      }
+      const parts = chunkForSpeech(rest);
+      if (!parts.length) {
+        onEnd();
+        return;
+      }
+      parts.forEach((p, i) => {
+        const u = new SpeechSynthesisUtterance(p);
+        u.lang = "th-TH";
+        if (i === 0 && hooks.onStart) u.onstart = hooks.onStart;
+        if (i === parts.length - 1) u.onend = u.onerror = onEnd;
+        speechSynthesis.speak(u);
+      });
+    },
+  });
+  current = handle;
+  return handle;
+}
+
 export interface Speaker {
   /** lang is a BCP 47 tag; Thai (th-TH) when omitted. */
   speak(text: string, clip?: string, lang?: string): void;
   stop(): void;
 }
 
-/** Speaks with a recorded clip when there is one, else speechSynthesis th-TH. */
+/** Speaks with a recorded clip when there is one, else the ElevenLabs voice (/tts), else speechSynthesis. */
 export function createSpeaker(hooks: { onStart: () => void; onEnd: () => void }): Speaker {
   let audio: HTMLAudioElement | null = null;
+  let voice: { stop: () => void } | null = null;
   let voices: SpeechSynthesisVoice[] = [];
   const pick = () => {
     voices = speechSynthesis.getVoices();
@@ -87,6 +262,8 @@ export function createSpeaker(hooks: { onStart: () => void; onEnd: () => void })
     speechSynthesis.addEventListener("voiceschanged", pick);
   }
   const stop = () => {
+    voice?.stop();
+    voice = null;
     if (audio) {
       audio.onended = audio.onerror = null;
       audio.pause();
@@ -99,7 +276,7 @@ export function createSpeaker(hooks: { onStart: () => void; onEnd: () => void })
       hooks.onEnd();
       return;
     }
-    const parts = chunkForSpeech(text);
+    const parts = chunkForSpeech(cleanForSpeech(text));
     if (!parts.length) {
       hooks.onEnd();
       return;
@@ -119,7 +296,16 @@ export function createSpeaker(hooks: { onStart: () => void; onEnd: () => void })
     speak(text, clip, lang) {
       stop();
       if (!clip) {
-        synth(text, lang);
+        const handle = playVoice(text, {
+          onStart: hooks.onStart,
+          onEnd: () => { if (voice === handle) voice = null; hooks.onEnd(); },
+          onFail: (rest) => {
+            if (voice !== handle) return;
+            voice = null;
+            synth(rest, lang);
+          },
+        });
+        voice = handle;
         return;
       }
       const a = new Audio(clip);

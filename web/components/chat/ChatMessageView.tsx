@@ -1,6 +1,9 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/Icons";
 import type { CctvObservation, ChatSource } from "@/lib/api";
+import { speakWithVoice, stopVoice } from "@/lib/speech";
 import type { ChatMessage } from "@/lib/useChat";
 import { FormDraftCard } from "./FormDraftCard";
 import { CameraCards, FloodCard, LEVEL_TH, timeTh } from "./LiveCards";
@@ -55,7 +58,49 @@ export function CctvCard({ observations }: { observations: CctvObservation[] }) 
   );
 }
 
-export function ChatMessageView({ message, compact = false }: { message: ChatMessage; compact?: boolean }) {
+/** Reads one reply aloud; pressing again (or leaving the page) stops it. */
+function SpeakButton({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
+  const active = useRef(false);
+  useEffect(() => () => { if (active.current) stopVoice(); }, []);
+  const busy = state !== "idle";
+  return (
+    <button
+      type="button"
+      className="btn ghost sm speak-btn"
+      aria-pressed={busy}
+      aria-label={busy ? "หยุดอ่านออกเสียง" : "ฟังคำตอบนี้"}
+      title={busy ? "หยุดอ่าน" : "ฟังเสียง"}
+      onClick={() => {
+        if (busy) {
+          stopVoice();
+          return;
+        }
+        setState("loading");
+        active.current = true;
+        speakWithVoice(text, {
+          onStart: () => setState("playing"),
+          onEnd: () => { active.current = false; setState("idle"); },
+        });
+      }}
+      data-testid="chat-speak-button"
+    >
+      <Icon id="i-speaker" />
+      {state === "loading" ? "กำลังโหลดเสียง…" : state === "playing" ? "หยุด" : "ฟัง"}
+    </button>
+  );
+}
+
+export function ChatMessageView({
+  message,
+  compact = false,
+  speakable = false,
+}: {
+  message: ChatMessage;
+  compact?: boolean;
+  /** Shows a speaker button that reads the reply with the ElevenLabs voice. */
+  speakable?: boolean;
+}) {
   if (message.role === "user") {
     return <div className="bm me"><p>{message.text}</p></div>;
   }
@@ -71,6 +116,7 @@ export function ChatMessageView({ message, compact = false }: { message: ChatMes
     <div className="bm bot" aria-busy={message.streaming || undefined}>
       {waiting && <div className="typing-row" aria-hidden="true"><i /><i /><i /></div>}
       {message.text && <p>{message.text}</p>}
+      {speakable && message.text && !message.streaming && <SpeakButton text={message.text} />}
       {message.error && (
         <p className="err-box" role="alert">
           {message.error} · ไม่แน่ใจว่าติดต่อใคร โทร 1111 หรือดูที่ info.go.th

@@ -70,7 +70,7 @@ function ChatScreen() {
             <p>สวัสดีค่ะ น้องวันช่วยตอบเรื่องราชการ ดูสภาพจราจรจากกล้อง CCTV และช่วยกรอกแบบฟอร์มให้ได้ พิมพ์ถามได้เลยค่ะ</p>
           </div>
         )}
-        {messages.map((m) => <ChatMessageView key={m.id} message={m} />)}
+        {messages.map((m) => <ChatMessageView key={m.id} message={m} speakable />)}
       </div>
 
       <div>

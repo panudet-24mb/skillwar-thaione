@@ -2,3 +2,5 @@
 !.env.example
 .env
 /bin/
+# TTS clip cache (data/tts/<sha256>.mp3)
+/data/
