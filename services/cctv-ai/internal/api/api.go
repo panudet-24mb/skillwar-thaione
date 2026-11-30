@@ -50,6 +50,8 @@ func New(svc *service.Service, framesRoot, apiKey string, log *slog.Logger) http
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /{$}", s.dashboard)
+	mux.HandleFunc("GET /map", s.mapPage)
+	mux.Handle("GET /map/static/", staticHandler())
 	mux.HandleFunc("GET /v1/sources", s.sources)
 	mux.HandleFunc("GET /v1/dashboard/stations", s.stationTable)
 	mux.HandleFunc("GET /v1/tools", s.tools)
@@ -70,7 +72,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		// The dashboard page itself holds no data; it sends the key on its API calls.
-		if s.apiKey != "" && r.URL.Path != "/healthz" && r.URL.Path != "/" {
+		if s.apiKey != "" && !publicPath(r.URL.Path) {
 			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 			if subtle.ConstantTimeCompare([]byte(got), []byte(s.apiKey)) != 1 {
 				writeError(w, http.StatusUnauthorized, "missing or wrong API key")

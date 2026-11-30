@@ -231,3 +231,29 @@ func TestDashboardAndSources(t *testing.T) {
 		t.Fatal("station table must answer even with no station source")
 	}
 }
+
+func TestMapPageAndStatic(t *testing.T) {
+	h := newServer(t, "secret", false)
+	for path, want := range map[string]int{
+		"/map":                                http.StatusOK,
+		"/map/static/provinces.json":          http.StatusOK,
+		"/map/static/vendor/three.module.js":  http.StatusOK,
+		"/map/static/vendor/OrbitControls.js": http.StatusOK,
+		"/map/static/":                        http.StatusNotFound,
+		"/map/static/map.html":                http.StatusNotFound,
+		"/map/static/../api.go":               http.StatusNotFound,
+	} {
+		rec := do(h, path, "")
+		if rec.Code != want && !(want == http.StatusNotFound && rec.Code >= 300 && rec.Code < 500) {
+			t.Errorf("%s: status %d, want %d", path, rec.Code, want)
+		}
+	}
+	var geo struct {
+		Provinces []struct {
+			ISO string `json:"iso"`
+		} `json:"provinces"`
+	}
+	if err := json.Unmarshal(do(h, "/map/static/provinces.json", "").Body.Bytes(), &geo); err != nil || len(geo.Provinces) != 77 {
+		t.Fatalf("provinces: %d err=%v", len(geo.Provinces), err)
+	}
+}
