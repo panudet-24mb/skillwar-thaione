@@ -177,7 +177,7 @@ func TestRunAttachesCCTVOnlyForTrafficQuestions(t *testing.T) {
 }
 
 func TestRunCreatesFormDraftThroughToolCall(t *testing.T) {
-	call := `{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"create_form_draft","arguments":{"code":"general_petition","data":{"subject":"ขอคัดสำเนา","id_card":1103701234567,"bogus":"x"}}}}]},"done":true}` + "\n"
+	call := `{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"create_form_draft","arguments":{"code":"general_petition","data":{"subject":"ขอคัดสำเนา","id_card":1103701234563,"bogus":"x"}}}}]},"done":true}` + "\n"
 	fake := &fakeOllama{replies: []string{call, textReply("สร้างร่างแล้ว กรุณาตรวจและกดยืนยัน")}}
 	user := &model.User{ID: 9, Name: "สมชาย", Phone: "0812345678"}
 	events, out, err := run(t, fake, fakeKnowledge{}, Input{Message: "อยากยื่นคำร้องทั่วไป", User: user})
@@ -190,7 +190,7 @@ func TestRunCreatesFormDraftThroughToolCall(t *testing.T) {
 			_ = json.Unmarshal([]byte(e.data), &draft)
 		}
 	}
-	if draft.TemplateID != 2 || draft.Data["applicant_name"] != "สมชาย" || draft.Data["phone"] != "0812345678" || draft.Data["id_card"] != "1103701234567" {
+	if draft.TemplateID != 2 || draft.Data["applicant_name"] != "สมชาย" || draft.Data["phone"] != "0812345678" || draft.Data["id_card"] != "1103701234563" {
 		t.Fatalf("draft = %+v", draft)
 	}
 	if _, ok := draft.Data["bogus"]; ok || len(draft.MissingFields) == 0 {

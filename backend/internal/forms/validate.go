@@ -46,6 +46,12 @@ func Prefill(t model.FormTemplate, data model.FormData, user *model.User) model.
 		return data
 	}
 	for _, f := range t.Fields {
+		// The user's own ID card number comes from the scanned card and always wins over a
+		// typed or model-written value, so a wrong or made-up number cannot replace it.
+		if profileKeys[f.Key] == "national_id" && user.NationalID != "" {
+			data[f.Key] = user.NationalID
+			continue
+		}
 		if data[f.Key] != "" {
 			continue
 		}

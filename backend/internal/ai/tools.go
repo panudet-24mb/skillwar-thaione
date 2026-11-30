@@ -7,7 +7,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
+	"thaione/backend/internal/auth"
 	"thaione/backend/internal/forms"
 	"thaione/backend/internal/model"
 )
@@ -88,8 +90,32 @@ func (a *Assistant) toolGetForm(ctx context.Context, code string) string {
 		}
 		fmt.Fprintf(&b, "- key=%s ชื่อช่อง=%s ชนิด=%s (%s)\n", f.Key, f.Label, f.Type, req)
 	}
-	b.WriteString("วันที่ใช้รูปแบบ YYYY-MM-DD เลขบัตรประชาชน 13 หลัก")
+	// The model does not know today's date; without this it fills in a date from its training data.
+	fmt.Fprintf(&b, "วันนี้คือ %s ใช้วันนี้เมื่อผู้ใช้ไม่ได้บอกวันที่ ", time.Now().In(bangkok).Format("2006-01-02"))
+	b.WriteString("วันที่ใช้รูปแบบ YYYY-MM-DD เลขบัตรประชาชน 13 หลัก ห้ามเดาหรือสร้างเลขบัตรเอง ถ้าผู้ใช้ไม่ได้บอกให้เว้นว่าง")
 	return b.String()
+}
+
+var bangkok = time.FixedZone("Asia/Bangkok", 7*60*60)
+
+// dropInvalidIDCards empties ID card fields that fail the 13-digit checksum, so a number the
+// model made up never reaches the draft; the field then shows as missing.
+func dropInvalidIDCards(t model.FormTemplate, data model.FormData) model.FormData {
+	for _, f := range t.Fields {
+		if f.Type != model.FieldIDCard || data[f.Key] == "" {
+			continue
+		}
+		digits := strings.Map(func(r rune) rune {
+			if r >= '0' && r <= '9' {
+				return r
+			}
+			return -1
+		}, data[f.Key])
+		if !auth.ValidThaiID(digits) {
+			data[f.Key] = ""
+		}
+	}
+	return data
 }
 
 func (a *Assistant) toolCreateDraft(ctx context.Context, code string, data model.FormData, user *model.User, emit Emitter) string {
@@ -97,7 +123,17 @@ func (a *Assistant) toolCreateDraft(ctx context.Context, code string, data model
 	if err != nil {
 		return fmt.Sprintf("ไม่พบแบบฟอร์ม code=%s", code)
 	}
-	cleaned := forms.Prefill(t, forms.Clean(t, tidyDraft(t, data)), user)
+	cleaned := forms.Prefill(t, dropInvalidIDCards(t, forms.Clean(t, tidyDraft(t, data))), user)
+	// The writing date of a form is today unless a valid YYYY-MM-DD was given; the model
+	// otherwise writes dates from its training data (seen: "10 มิถุนายน 2565").
+	for _, f := range t.Fields {
+		if f.Type != model.FieldDate {
+			continue
+		}
+		if _, err := time.Parse("2006-01-02", cleaned[f.Key]); err != nil {
+			cleaned[f.Key] = time.Now().In(bangkok).Format("2006-01-02")
+		}
+	}
 	draft := model.FormDraft{TemplateID: t.ID, TemplateTitle: t.Title, Data: cleaned, MissingFields: forms.MissingFields(t, cleaned)}
 	if err := emit("form_draft", draft); err != nil {
 		return "ส่งร่างฟอร์มไม่สำเร็จ"
