@@ -75,6 +75,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 td.mono { font-family: var(--mono); font-size: 0.82rem; white-space: nowrap; }
 tbody tr:hover { background: oklch(97% 0.01 260); }
 td button { min-height: 32px; padding: 0 12px; font-size: 0.85rem; white-space: nowrap; }
+td.thumb { width: 184px; }
+.thumb-btn { display: block; width: 168px; aspect-ratio: 16 / 10; padding: 0; border-radius: var(--r-sm); overflow: hidden; background: var(--muted-bg); border: 1px solid var(--rule); position: relative; }
+.thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb-btn span { position: absolute; inset: 0; display: grid; place-items: center; padding: 6px; font-size: 0.75rem; color: var(--ink-2); text-align: center; line-height: 1.3; }
+.thumb-time { display: block; margin-top: 4px; font-size: 0.75rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.thumb-time.stale { color: var(--warn); }
 .empty { padding: 24px; text-align: center; color: var(--ink-2); }
 
 dialog { border: 0; border-radius: var(--r-md); padding: 0; max-width: min(960px, 96vw); box-shadow: 0 30px 80px -20px oklch(20% 0.05 265 / 0.5); }
@@ -119,8 +125,8 @@ dialog img { display: block; max-width: 100%; height: auto; border-radius: var(-
     <div class="scroll">
       <table>
         <thead><tr>
-          <th scope="col">แหล่ง</th><th scope="col">รหัสกล้อง</th><th scope="col">ชื่อจุด</th>
-          <th scope="col">ทิศทาง / หน่วยงาน</th><th scope="col" class="num">ละติจูด</th><th scope="col" class="num">ลองจิจูด</th><th scope="col">ภาพ</th>
+          <th scope="col">ภาพล่าสุด</th><th scope="col">แหล่ง</th><th scope="col">รหัสกล้อง</th><th scope="col">ชื่อจุด</th>
+          <th scope="col">ทิศทาง / หน่วยงาน</th><th scope="col" class="num">ละติจูด</th><th scope="col" class="num">ลองจิจูด</th>
         </tr></thead>
         <tbody id="cam-body"><tr><td colspan="7" class="empty">กำลังโหลด…</td></tr></tbody>
       </table>
@@ -233,17 +239,82 @@ function renderCameras() {
   const body = $("cam-body");
   if (!rows.length) { body.replaceChildren(el("tr", {}, el("td", { colspan: "7", class: "empty", text: "ไม่พบกล้องที่ตรงกับตัวกรอง" }))); return; }
   body.replaceChildren(...rows.map((c) => {
-    const btn = el("button", { type: "button", text: "ดูภาพ" });
+    const btn = el("button", { type: "button", class: "thumb-btn", "aria-label": "ดูภาพใหญ่ของกล้อง " + (c.name_th || c.key) },
+      el("span", { text: "รอโหลด" }));
     btn.addEventListener("click", () => openFrame(c));
+    const time = el("span", { class: "thumb-time" });
+    const cell = el("td", { class: "thumb" }, btn, time);
+    cell.dataset.key = c.key;
+    cell.dataset.source = c.source;
+    thumbObserver.observe(cell);
     return el("tr", {},
+      cell,
       el("td", {}, el("span", { class: "tag src-" + c.source, text: SOURCE_NAMES[c.source] || c.source })),
       el("td", { class: "mono", text: c.id }),
       el("td", { text: c.name_th || c.name_en || "-" }),
       el("td", { text: c.direction || c.location || "-" }),
       el("td", { class: "num", text: fmtNum(c.lat, 5) }),
-      el("td", { class: "num", text: fmtNum(c.lng, 5) }),
-      el("td", {}, btn));
+      el("td", { class: "num", text: fmtNum(c.lng, 5) }));
   }));
+}
+
+// Thumbnails load only for rows on screen, a few at a time, so the
+// upstream sites are not hit hundreds of times at once.
+const THUMB_CONCURRENCY = 4;
+const thumbs = new Map();   // camera key -> { url, capturedAt, stale } or { error }
+const thumbQueue = [];
+let thumbActive = 0;
+
+const thumbObserver = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    thumbObserver.unobserve(e.target);
+    const key = e.target.dataset.key;
+    if (thumbs.has(key)) { paintThumb(e.target, thumbs.get(key)); continue; }
+    thumbQueue.push(e.target);
+    setThumbText(e.target, e.target.dataset.source === "itic" ? "กำลังดึงจาก stream…" : "กำลังดึงภาพ…");
+  }
+  pumpThumbs();
+}, { root: null, rootMargin: "200px 0px" });
+
+function setThumbText(cell, text) {
+  cell.querySelector(".thumb-btn").replaceChildren(el("span", { text }));
+}
+
+function paintThumb(cell, t) {
+  const btn = cell.querySelector(".thumb-btn"), time = cell.querySelector(".thumb-time");
+  if (!btn) return;
+  if (t.error) { setThumbText(cell, "ดึงภาพไม่ได้"); time.textContent = ""; btn.title = t.error; return; }
+  btn.replaceChildren(el("img", { src: t.url, alt: "", loading: "lazy", decoding: "async" }));
+  time.textContent = (t.stale ? "ภาพเก่า · " : "") + fmtTime(t.capturedAt);
+  time.classList.toggle("stale", !!t.stale);
+}
+
+function pumpThumbs() {
+  while (thumbActive < THUMB_CONCURRENCY && thumbQueue.length) {
+    const cell = thumbQueue.shift();
+    if (!cell.isConnected) continue; // filtered away before its turn
+    const key = cell.dataset.key;
+    thumbActive++;
+    loadThumb(key)
+      .then((t) => { thumbs.set(key, t); return t; })
+      .catch((err) => { const t = { error: err.message }; thumbs.set(key, t); return t; })
+      .then((t) => document.querySelectorAll(`td.thumb[data-key="${CSS.escape(key)}"]`).forEach((c) => paintThumb(c, t)))
+      .finally(() => { thumbActive--; pumpThumbs(); });
+  }
+}
+
+async function loadThumb(key) {
+  const headers = apiKey ? { Authorization: "Bearer " + apiKey } : {};
+  const res = await fetch(`/v1/cameras/${encodeURIComponent(key)}/frame?format=jpeg`, { headers });
+  if (res.status === 401) { $("keybar").classList.add("show"); throw new Error("ต้องใส่ API key"); }
+  if (!res.ok) {
+    let msg = "HTTP " + res.status;
+    try { msg = (await res.json()).error || msg; } catch {}
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  return { url: URL.createObjectURL(blob), capturedAt: res.headers.get("X-Frame-Captured-At"), stale: res.headers.get("X-Frame-Stale") === "true" };
 }
 
 function renderStations() {
@@ -294,6 +365,10 @@ $("frame-close").addEventListener("click", () => $("frame").close());
 
 async function load() {
   $("updated").textContent = "กำลังโหลด…";
+  // Reload fetches fresh thumbnails; the service still reuses frames younger than its cache time.
+  for (const t of thumbs.values()) if (t.url) URL.revokeObjectURL(t.url);
+  thumbs.clear();
+  thumbQueue.length = 0;
   try {
     const [src, cams, sts] = await Promise.all([api("/v1/sources"), api("/v1/cameras?limit=2000"), api("/v1/dashboard/stations")]);
     renderSources(src);

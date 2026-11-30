@@ -3,8 +3,10 @@ package bmatraffic
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -95,5 +97,66 @@ func TestFetchCameras(t *testing.T) {
 	cams, err := c.FetchCameras(context.Background())
 	if err != nil || len(cams) != 2 {
 		t.Fatalf("cams=%d err=%v", len(cams), err)
+	}
+}
+
+// statefulSite mimics the real behaviour: show.aspx returns the camera the
+// session last opened with PlayVideo.aspx, not the one in its own parameter.
+func statefulSite(t *testing.T) *httptest.Server {
+	var mu sync.Mutex
+	current := map[string]string{} // session cookie -> camera id
+	next := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("/index.aspx", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		next++
+		id := fmt.Sprintf("s%d", next)
+		mu.Unlock()
+		http.SetCookie(w, &http.Cookie{Name: "ASP.NET_SessionId", Value: id})
+		w.Write([]byte(page))
+	})
+	mux.HandleFunc("/PlayVideo.aspx", func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie("ASP.NET_SessionId")
+		if err != nil {
+			http.Error(w, "no session", http.StatusForbidden)
+			return
+		}
+		mu.Lock()
+		current[c.Value] = r.URL.Query().Get("ID")
+		mu.Unlock()
+		time.Sleep(20 * time.Millisecond) // widen the race window
+	})
+	mux.HandleFunc("/show.aspx", func(w http.ResponseWriter, r *http.Request) {
+		c, _ := r.Cookie("ASP.NET_SessionId")
+		mu.Lock()
+		cam := current[c.Value]
+		mu.Unlock()
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Write([]byte("frame-" + cam))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestConcurrentFetchesGetTheirOwnCamera(t *testing.T) {
+	c := New(statefulSite(t).URL, 5*time.Second)
+	ids := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"}
+	var wg sync.WaitGroup
+	got := make([]string, len(ids))
+	errs := make([]error, len(ids))
+	for i, id := range ids {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			b, err := c.FetchFrame(context.Background(), id)
+			got[i], errs[i] = string(b), err
+		}()
+	}
+	wg.Wait()
+	for i, id := range ids {
+		if errs[i] != nil || got[i] != "frame-"+id {
+			t.Errorf("camera %s got %q err=%v (picture of another camera)", id, got[i], errs[i])
+		}
 	}
 }

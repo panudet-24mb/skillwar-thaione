@@ -18,7 +18,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/panudet-24mb/skillwar-thaione/services/cctv-ai/internal/apperr"
@@ -75,24 +74,50 @@ func ParseCameras(html string) ([]model.Camera, error) {
 	return cams, nil
 }
 
-// Client talks to bmatraffic.com with one cookie session.
+// Client talks to bmatraffic.com through a small pool of cookie sessions.
+//
+// The site keeps "the current camera" per session: PlayVideo.aspx sets it and
+// show.aspx returns the image of whatever camera the session last opened,
+// whatever its image parameter says. Two fetches on one session at the same
+// time therefore swap pictures, so each session handles one camera at a time.
 type Client struct {
-	base   string
+	base     string
+	timeout  time.Duration
+	sessions chan *session
+}
+
+type session struct {
 	http   *http.Client
-	mu     sync.Mutex
 	opened time.Time
 }
 
+// DefaultSessions is how many cameras can be fetched at the same time.
+const DefaultSessions = 4
+
 // New builds a client. base may be empty for the real site (tests pass a test server URL).
 func New(base string, timeout time.Duration) *Client {
+	return NewWithSessions(base, timeout, DefaultSessions)
+}
+
+// NewWithSessions builds a client with n parallel sessions (at least 1).
+func NewWithSessions(base string, timeout time.Duration, n int) *Client {
 	if base == "" {
 		base = BaseURL
 	}
-	jar, _ := cookiejar.New(nil)
-	return &Client{base: strings.TrimRight(base, "/"), http: &http.Client{Timeout: timeout, Jar: jar}}
+	n = max(n, 1)
+	c := &Client{base: strings.TrimRight(base, "/"), timeout: timeout, sessions: make(chan *session, n)}
+	for i := 0; i < n; i++ {
+		c.sessions <- c.newSession()
+	}
+	return c
 }
 
-func (c *Client) get(ctx context.Context, path string, q url.Values, referer string, limit int64) (*http.Response, []byte, error) {
+func (c *Client) newSession() *session {
+	jar, _ := cookiejar.New(nil)
+	return &session{http: &http.Client{Timeout: c.timeout, Jar: jar}}
+}
+
+func (c *Client) get(ctx context.Context, hc *http.Client, path string, q url.Values, referer string, limit int64) (*http.Response, []byte, error) {
 	u := c.base + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
@@ -105,7 +130,7 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, referer str
 	if referer != "" {
 		req.Header.Set("Referer", referer)
 	}
-	resp, err := c.http.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, nil, apperr.Upstream(Source, fmt.Errorf("%s: %w", path, err))
 	}
@@ -123,30 +148,43 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, referer str
 	return resp, body, nil
 }
 
-func (c *Client) ensureSession(ctx context.Context) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if time.Since(c.opened) < sessionMaxAge {
+// take borrows a session for the whole PlayVideo then show sequence.
+func (c *Client) take(ctx context.Context) (*session, error) {
+	select {
+	case s := <-c.sessions:
+		return s, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (c *Client) give(s *session) { c.sessions <- s }
+
+func (c *Client) ensureSession(ctx context.Context, s *session) error {
+	if time.Since(s.opened) < sessionMaxAge {
 		return nil
 	}
 	jar, _ := cookiejar.New(nil)
-	c.http.Jar = jar
-	if _, _, err := c.get(ctx, "/index.aspx", nil, "", maxPageBytes); err != nil {
+	s.http.Jar = jar
+	if _, _, err := c.get(ctx, s.http, "/index.aspx", nil, "", maxPageBytes); err != nil {
 		return err
 	}
-	c.opened = time.Now()
+	s.opened = time.Now()
 	return nil
 }
 
 // FetchCameras downloads and parses the camera list.
 func (c *Client) FetchCameras(ctx context.Context) ([]model.Camera, error) {
-	_, body, err := c.get(ctx, "/index.aspx", nil, "", maxPageBytes)
+	s, err := c.take(ctx)
 	if err != nil {
 		return nil, err
 	}
-	c.mu.Lock()
-	c.opened = time.Now()
-	c.mu.Unlock()
+	defer c.give(s)
+	_, body, err := c.get(ctx, s.http, "/index.aspx", nil, "", maxPageBytes)
+	if err != nil {
+		return nil, err
+	}
+	s.opened = time.Now()
 	return ParseCameras(string(body))
 }
 
@@ -156,14 +194,19 @@ func (c *Client) FetchFrame(ctx context.Context, id string) ([]byte, error) {
 	if _, err := strconv.Atoi(id); err != nil {
 		return nil, fmt.Errorf("%w: bmatraffic camera id must be numeric, got %q", apperr.ErrBadRequest, id)
 	}
-	if err := c.ensureSession(ctx); err != nil {
+	s, err := c.take(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer c.give(s)
+	if err := c.ensureSession(ctx, s); err != nil {
 		return nil, err
 	}
 	// The site resets the connection when PlayVideo.aspx is opened without the map page as referer.
-	if _, _, err := c.get(ctx, "/PlayVideo.aspx", url.Values{"ID": {id}}, c.base+"/index.aspx", maxPageBytes); err != nil {
+	if _, _, err := c.get(ctx, s.http, "/PlayVideo.aspx", url.Values{"ID": {id}}, c.base+"/index.aspx", maxPageBytes); err != nil {
 		return nil, err
 	}
-	resp, body, err := c.get(ctx, "/show.aspx", url.Values{"image": {id}}, c.base+"/PlayVideo.aspx?ID="+id, maxFrameBytes)
+	resp, body, err := c.get(ctx, s.http, "/show.aspx", url.Values{"image": {id}}, c.base+"/PlayVideo.aspx?ID="+id, maxFrameBytes)
 	if err != nil {
 		return nil, err
 	}

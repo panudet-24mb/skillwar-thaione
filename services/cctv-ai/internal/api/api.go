@@ -192,6 +192,7 @@ func (s *Server) getFrame(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Query().Get("format") == "jpeg" {
 		w.Header().Set("X-Frame-Captured-At", f.CapturedAt.Format(time.RFC3339))
+		w.Header().Set("X-Frame-Stale", strconv.FormatBool(f.Stale))
 		w.Header().Set("X-Frame-Privacy", f.Privacy)
 		w.Header().Set("Cache-Control", "no-store")
 		http.ServeFile(w, r, f.Path)
