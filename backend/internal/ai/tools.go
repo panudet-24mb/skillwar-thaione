@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 // Tools returns the form tools offered to the model (FR3.5).
 func Tools() []Tool {
 	codeParam := map[string]any{"type": "string", "description": "รหัสแบบฟอร์ม เช่น power_of_attorney หรือ general_petition"}
+	dataHelp := "ค่าของแต่ละช่อง โดยใช้ key ของช่องจาก get_form " + formKeyHelp()
 	return []Tool{
 		{Type: "function", Function: ToolFunction{
 			Name: "list_forms", Description: "ดูรายการแบบฟอร์มราชการที่ ThaiOne กรอกให้ได้",
@@ -27,10 +29,23 @@ func Tools() []Tool {
 			Name: "create_form_draft", Description: "สร้างร่างแบบฟอร์มจากข้อมูลที่ผู้ใช้ให้มา ระบบจะแสดงให้ผู้ใช้ตรวจและกดยืนยันเอง",
 			Parameters: map[string]any{"type": "object", "required": []string{"code", "data"}, "properties": map[string]any{
 				"code": codeParam,
-				"data": map[string]any{"type": "object", "description": "ค่าของแต่ละช่อง โดยใช้ key ของช่องจาก get_form", "additionalProperties": map[string]any{"type": "string"}},
+				"data": map[string]any{"type": "object", "description": dataHelp, "additionalProperties": map[string]any{"type": "string"}},
 			}},
 		}},
 	}
+}
+
+// formKeyHelp lists each template's keys with labels so the model maps answers correctly.
+func formKeyHelp() string {
+	var b strings.Builder
+	for _, t := range forms.Templates() {
+		fmt.Fprintf(&b, "| %s:", t.Code)
+		for _, f := range t.Fields {
+			fmt.Fprintf(&b, " %s=%s", f.Key, f.Label)
+		}
+		b.WriteString(" ")
+	}
+	return b.String()
 }
 
 func (a *Assistant) runTool(ctx context.Context, call ToolCall, user *model.User, emit Emitter) string {
@@ -82,7 +97,7 @@ func (a *Assistant) toolCreateDraft(ctx context.Context, code string, data model
 	if err != nil {
 		return fmt.Sprintf("ไม่พบแบบฟอร์ม code=%s", code)
 	}
-	cleaned := forms.Prefill(t, forms.Clean(t, data), user)
+	cleaned := forms.Prefill(t, forms.Clean(t, tidyDraft(t, data)), user)
 	draft := model.FormDraft{TemplateID: t.ID, TemplateTitle: t.Title, Data: cleaned, MissingFields: forms.MissingFields(t, cleaned)}
 	if err := emit("form_draft", draft); err != nil {
 		return "ส่งร่างฟอร์มไม่สำเร็จ"
@@ -122,6 +137,38 @@ func mapArg(args map[string]any, key string) model.FormData {
 				out[k] = fmt.Sprint(val)
 			}
 		}
+	}
+	return out
+}
+
+var (
+	labelPrefix = regexp.MustCompile(`^[^\d:：]{1,25}[:：]\s*`)
+	isoDate     = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
+	nonDigit    = regexp.MustCompile(`\D`)
+)
+
+// tidyDraft removes label prefixes the model sometimes copies into values
+// ("เลขบัตร: 110...", "เรียน ผอ.") and extracts digits or ISO dates for typed fields.
+func tidyDraft(t model.FormTemplate, data model.FormData) model.FormData {
+	out := model.FormData{}
+	for _, f := range t.Fields {
+		v, ok := data[f.Key]
+		if !ok {
+			continue
+		}
+		v = strings.TrimSpace(labelPrefix.ReplaceAllString(strings.TrimSpace(v), ""))
+		v = strings.TrimSpace(strings.TrimPrefix(v, f.Label))
+		switch f.Type {
+		case model.FieldIDCard, model.FieldPhone:
+			if digits := nonDigit.ReplaceAllString(v, ""); digits != "" {
+				v = digits
+			}
+		case model.FieldDate:
+			if d := isoDate.FindString(v); d != "" {
+				v = d
+			}
+		}
+		out[f.Key] = v
 	}
 	return out
 }

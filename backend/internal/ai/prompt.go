@@ -21,7 +21,7 @@ const SystemPrompt = `คุณคือ "น้องช้าง" ผู้ช
 6. คุณยื่นเรื่องแทนผู้ใช้ไม่ได้ ร่างฟอร์มจะแสดงให้ผู้ใช้ตรวจ และผู้ใช้ต้องกดยืนยันเองทุกครั้ง
 7. ตอบภาษาเดียวกับที่ผู้ใช้ถาม (ไทยหรืออังกฤษ) สุภาพ สั้น กระชับ ไม่เกิน 8 บรรทัด ใช้ข้อความธรรมดา`
 
-const maxCriteriaInPrompt = 600
+const maxCriteriaInPrompt = 400
 
 // HandbookContext renders retrieved handbook rows as a numbered system message.
 func HandbookContext(entries []model.HandbookEntry) string {

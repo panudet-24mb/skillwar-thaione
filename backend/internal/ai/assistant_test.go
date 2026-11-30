@@ -236,3 +236,17 @@ func TestSearchQueryMapsEverydayTerms(t *testing.T) {
 		t.Errorf("SearchQuery = %q", got)
 	}
 }
+
+func TestTidyDraftStripsCopiedLabels(t *testing.T) {
+	tpl, _ := fakeKnowledge{}.GetFormByCode(context.Background(), forms.CodeGeneralPetition)
+	got := tidyDraft(tpl, model.FormData{
+		"id_card": "เลขบัตร: 1-1037-01234-56-7", "date": "วันที่: 2026-11-30", "addressee": "เรียน ผู้อำนวยการเขตบางรัก",
+		"subject": "เรื่อง: ขอคัดสำเนาทะเบียนบ้าน", "address": "1 ถนนสีลม",
+	})
+	want := model.FormData{"id_card": "1103701234567", "date": "2026-11-30", "addressee": "ผู้อำนวยการเขตบางรัก", "subject": "ขอคัดสำเนาทะเบียนบ้าน", "address": "1 ถนนสีลม"}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+}
