@@ -17,10 +17,11 @@ import (
 // RequestTimeout bounds one Ollama call, streaming included.
 const RequestTimeout = 120 * time.Second
 
-// Message is an Ollama chat message.
+// Message is an Ollama chat message. Images are base64 JPEGs without a data: prefix.
 type Message struct {
 	Role      string     `json:"role"`
 	Content   string     `json:"content"`
+	Images    []string   `json:"images,omitempty"`
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
 	ToolName  string     `json:"tool_name,omitempty"`
 }
@@ -47,8 +48,11 @@ type ToolFunction struct {
 }
 
 // LLM streams one chat completion and returns the final assistant message.
+// ChatJSON is a short non-streaming call that must answer one JSON object
+// (classification and frame assessment).
 type LLM interface {
 	Chat(ctx context.Context, messages []Message, tools []Tool, onToken func(string) error) (Message, error)
+	ChatJSON(ctx context.Context, messages []Message, numPredict int) (string, error)
 }
 
 // Ollama talks to a local Ollama server.
@@ -82,6 +86,7 @@ type chatRequest struct {
 	Messages  []Message      `json:"messages"`
 	Tools     []Tool         `json:"tools,omitempty"`
 	Stream    bool           `json:"stream"`
+	Format    string         `json:"format,omitempty"`
 	Think     *bool          `json:"think,omitempty"`
 	KeepAlive string         `json:"keep_alive"`
 	Options   map[string]any `json:"options"`
@@ -117,6 +122,37 @@ func (o *Ollama) Chat(ctx context.Context, messages []Message, tools []Tool, onT
 		return Message{}, fmt.Errorf("ollama returned %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
 	}
 	return readStream(resp.Body, onToken)
+}
+
+// ChatJSON asks for one JSON object without streaming or thinking.
+func (o *Ollama) ChatJSON(ctx context.Context, messages []Message, numPredict int) (string, error) {
+	body, err := json.Marshal(chatRequest{
+		Model: o.model, Messages: messages, Stream: false, Format: "json", Think: boolPtr(false), KeepAlive: "30m",
+		Options: map[string]any{"temperature": 0, "num_ctx": 4096, "num_predict": numPredict},
+	})
+	if err != nil {
+		return "", fmt.Errorf("encode ollama request: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.baseURL+"/api/chat", bytes.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("build ollama request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := o.http.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("call ollama: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		return "", fmt.Errorf("ollama returned %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
+	}
+	// A non-streaming reply is one object; a streaming-style body is also accepted.
+	final, err := readStream(resp.Body, func(string) error { return nil })
+	if err != nil {
+		return "", err
+	}
+	return final.Content, nil
 }
 
 func readStream(r io.Reader, onToken func(string) error) (Message, error) {

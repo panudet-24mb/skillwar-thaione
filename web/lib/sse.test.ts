@@ -100,3 +100,82 @@ describe("readSSE / consumeChatStream", () => {
     expect(toChatEvent({ event: "ping", data: "{}" })).toBeNull();
   });
 });
+
+describe("orchestration events (trace, cctv cameras, flood)", () => {
+  const camera = {
+    key: "asok",
+    name_th: "แยกอโศก",
+    location: "ถนนสุขุมวิท",
+    lat: 13.737,
+    lng: 100.56,
+    frame_url: "/api/v1/cctv/frames/asok",
+    captured_at: "2026-11-30T06:00:00Z",
+    assessment: { congestion_level: "high", vehicle_estimate: 42, standing_water: false, summary: "รถหนาแน่นช่วงแยก" },
+  };
+
+  it("parses trace events for all three steps, keeping ms and data", async () => {
+    const wire =
+      'event: trace\ndata: {"step":"classify","status":"start","detail":"กำลังจำแนกคำถาม"}\n\n' +
+      'event: trace\ndata: {"step":"classify","status":"done","detail":"traffic","ms":412,"data":{"intents":["traffic"],"place":"อโศก"}}\n\n' +
+      'event: trace\ndata: {"step":"retrieve","status":"done","detail":"กล้อง 1 ตัว","ms":880}\n\n' +
+      'event: trace\ndata: {"step":"generate","status":"error","detail":"โมเดลไม่ตอบ"}\n\n';
+    const events: ChatEvent[] = [];
+    await consumeChatStream(streamOf([wire.slice(0, 70), wire.slice(70)]), (e) => events.push(e));
+
+    expect(events.map((e) => (e.type === "trace" ? `${e.trace.step}:${e.trace.status}` : e.type))).toEqual([
+      "classify:start", "classify:done", "retrieve:done", "generate:error",
+    ]);
+    expect(events[0]).toEqual({ type: "trace", trace: { step: "classify", status: "start", detail: "กำลังจำแนกคำถาม" } });
+    expect(events[1]).toEqual({
+      type: "trace",
+      trace: { step: "classify", status: "done", detail: "traffic", ms: 412, data: { intents: ["traffic"], place: "อโศก" } },
+    });
+  });
+
+  it("drops a trace without a step and treats an unknown status as done", () => {
+    expect(toChatEvent({ event: "trace", data: '{"status":"start","detail":"x"}' })).toBeNull();
+    expect(toChatEvent({ event: "trace", data: '{"step":"retrieve","status":"weird","ms":"12"}' })).toEqual({
+      type: "trace",
+      trace: { step: "retrieve", status: "done", detail: "" },
+    });
+  });
+
+  it("parses the extended cctv event with cameras and keeps the old observations", () => {
+    const observation = {
+      camera_id: "cam-01", location_name: "อโศก", observed_at: "2026-11-30T05:59:00Z",
+      vehicle_count: 30, person_count: 4, congestion_level: "high",
+    };
+    const event = toChatEvent({ event: "cctv", data: JSON.stringify({ observations: [observation], cameras: [camera] }) });
+    expect(event).toEqual({ type: "cctv", observations: [observation], cameras: [camera] });
+  });
+
+  it("still accepts the old cctv event without cameras, and skips a camera without a key", () => {
+    expect(toChatEvent({ event: "cctv", data: '{"observations":[]}' })).toEqual({ type: "cctv", observations: [], cameras: [] });
+    const event = toChatEvent({
+      event: "cctv",
+      data: JSON.stringify({ cameras: [{ name_th: "ไม่มี key" }, { ...camera, assessment: null }] }),
+    });
+    expect(event).toMatchObject({ type: "cctv", observations: [], cameras: [{ key: "asok", assessment: null }] });
+  });
+
+  it("parses the flood event and fills missing fields", () => {
+    const event = toChatEvent({
+      event: "flood",
+      data: JSON.stringify({
+        stations: [
+          { code: "C29", name_th: "สะพานพระราม 7", flood_level: "warning", level_m: 2.1, warning_m: 2.0, critical_m: 2.5, measured_at: "2026-11-30T05:00:00Z" },
+          { code: "X1", flood_level: "critical" },
+          { name_th: "ไม่มีรหัส" },
+        ],
+      }),
+    });
+    expect(event).toEqual({
+      type: "flood",
+      stations: [
+        { code: "C29", name_th: "สะพานพระราม 7", flood_level: "warning", level_m: 2.1, warning_m: 2.0, critical_m: 2.5, measured_at: "2026-11-30T05:00:00Z" },
+        { code: "X1", name_th: "X1", flood_level: "critical", level_m: null, warning_m: null, critical_m: null, measured_at: "" },
+      ],
+    });
+    expect(toChatEvent({ event: "flood", data: "{}" })).toEqual({ type: "flood", stations: [] });
+  });
+});

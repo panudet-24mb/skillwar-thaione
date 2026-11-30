@@ -60,6 +60,9 @@ func (a *Assistant) runTool(ctx context.Context, call ToolCall, user *model.User
 	case "create_form_draft":
 		return a.toolCreateDraft(ctx, stringArg(args, "code"), mapArg(args, "data"), user, emit)
 	}
+	if a.cctv != nil && a.isCCTVTool(call.Function.Name) {
+		return a.toolCCTV(ctx, call)
+	}
 	return fmt.Sprintf("ไม่รู้จัก tool %q", call.Function.Name)
 }
 

@@ -4,6 +4,7 @@ package model
 import (
 	"encoding/json"
 	"errors"
+	"net/url"
 	"time"
 )
 
@@ -92,7 +93,46 @@ type CCTVObservation struct {
 	PersonCount     int         `json:"person_count"`
 	CongestionLevel string      `json:"congestion_level"`
 	Events          []CCTVEvent `json:"events"`
+	Source          string      `json:"source"`
 	ReceivedAt      time.Time   `json:"received_at"`
+}
+
+// Observation sources: the CCTV team's ingest or the core's own vision check.
+const (
+	SourceIngest = "ingest"
+	SourceVision = "vision"
+)
+
+// Alert kinds.
+const (
+	AlertTraffic = "traffic"
+	AlertFlood   = "flood"
+)
+
+// Alert is a notice for one user, or for everyone when UserID is nil (FR4.1, FR3.4).
+type Alert struct {
+	ID         int64      `json:"id"`
+	UserID     *int64     `json:"-"`
+	Kind       string     `json:"kind"`
+	Place      string     `json:"place"`
+	Level      string     `json:"level"`
+	Message    string     `json:"message"`
+	CameraKey  string     `json:"camera_key"`
+	FrameURL   string     `json:"frame_url"`
+	ObservedAt time.Time  `json:"observed_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+	ReadAt     *time.Time `json:"-"`
+	Read       bool       `json:"read"`
+	Public     bool       `json:"public"`
+}
+
+// AlertSubscription is a place a user follows.
+type AlertSubscription struct {
+	ID        int64     `json:"id"`
+	UserID    int64     `json:"-"`
+	Place     string    `json:"place"`
+	CameraKey string    `json:"camera_key"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // Form field types (FR5.2).
@@ -198,4 +238,12 @@ func MarshalSources(s []Source) []byte {
 	}
 	b, _ := json.Marshal(s)
 	return b
+}
+
+// FrameURL is the core API path that proxies a cctv-ai camera's latest JPEG.
+func FrameURL(cameraKey string) string {
+	if cameraKey == "" {
+		return ""
+	}
+	return "/api/v1/cctv/frames/" + url.PathEscape(cameraKey)
 }

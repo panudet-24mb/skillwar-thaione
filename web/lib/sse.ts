@@ -130,6 +130,52 @@ export interface CctvObservation {
   events?: unknown;
 }
 
+export type CongestionLevel = "low" | "medium" | "high" | "severe";
+
+export interface CctvAssessment {
+  congestion_level: CongestionLevel | string;
+  vehicle_estimate: number;
+  standing_water: boolean;
+  summary: string;
+}
+
+/** A camera the orchestrator looked at for this answer (frame_url is relative to the API origin). */
+export interface CctvCamera {
+  key: string;
+  name_th: string;
+  location: string;
+  lat?: number | null;
+  lng?: number | null;
+  frame_url: string;
+  captured_at: string;
+  assessment: CctvAssessment | null;
+}
+
+export type FloodLevel = "normal" | "warning" | "critical" | "unknown";
+
+export interface FloodStation {
+  code: string;
+  name_th: string;
+  flood_level: FloodLevel | string;
+  level_m?: number | null;
+  warning_m?: number | null;
+  critical_m?: number | null;
+  measured_at: string;
+}
+
+export const TRACE_STEPS = ["classify", "retrieve", "generate"] as const;
+export type TraceStep = (typeof TRACE_STEPS)[number];
+export type TraceStatus = "start" | "done" | "error";
+
+/** One step of the classify, retrieve, generate pipeline, streamed while the answer is built. */
+export interface TraceEvent {
+  step: TraceStep | (string & {});
+  status: TraceStatus;
+  detail: string;
+  ms?: number;
+  data?: Record<string, unknown>;
+}
+
 export interface FormDraft {
   template_id: number | string;
   template_title: string;
@@ -145,7 +191,9 @@ export interface ApiErrorBody {
 export type ChatEvent =
   | { type: "token"; text: string }
   | { type: "sources"; sources: ChatSource[] }
-  | { type: "cctv"; observations: CctvObservation[] }
+  | { type: "trace"; trace: TraceEvent }
+  | { type: "cctv"; observations: CctvObservation[]; cameras: CctvCamera[] }
+  | { type: "flood"; stations: FloodStation[] }
   | { type: "form_draft"; draft: FormDraft }
   | { type: "done"; session_id: string }
   | { type: "error"; code: string; message: string };
@@ -157,6 +205,60 @@ function parseJson(data: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const objects = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObject) : []);
+
+function toTrace(body: Record<string, unknown>): TraceEvent | null {
+  if (typeof body.step !== "string" || !body.step) return null;
+  const status: TraceStatus = body.status === "start" || body.status === "error" ? body.status : "done";
+  const trace: TraceEvent = { step: body.step, status, detail: str(body.detail) };
+  const ms = num(body.ms);
+  if (ms !== null) trace.ms = ms;
+  if (isObject(body.data)) trace.data = body.data;
+  return trace;
+}
+
+function toAssessment(v: unknown): CctvAssessment | null {
+  if (!isObject(v)) return null;
+  return {
+    congestion_level: str(v.congestion_level) || "unknown",
+    vehicle_estimate: num(v.vehicle_estimate) ?? 0,
+    standing_water: v.standing_water === true,
+    summary: str(v.summary),
+  };
+}
+
+function toCameras(v: unknown): CctvCamera[] {
+  return objects(v)
+    .filter((c) => typeof c.key === "string" && c.key)
+    .map((c) => ({
+      key: String(c.key),
+      name_th: str(c.name_th) || String(c.key),
+      location: str(c.location),
+      lat: num(c.lat),
+      lng: num(c.lng),
+      frame_url: str(c.frame_url),
+      captured_at: str(c.captured_at),
+      assessment: toAssessment(c.assessment),
+    }));
+}
+
+function toStations(v: unknown): FloodStation[] {
+  return objects(v)
+    .filter((s) => typeof s.code === "string" && s.code)
+    .map((s) => ({
+      code: String(s.code),
+      name_th: str(s.name_th) || String(s.code),
+      flood_level: str(s.flood_level) || "unknown",
+      level_m: num(s.level_m),
+      warning_m: num(s.warning_m),
+      critical_m: num(s.critical_m),
+      measured_at: str(s.measured_at),
+    }));
 }
 
 /** Converts a raw SSE message into a typed chat event; unknown events give null. */
@@ -173,8 +275,18 @@ export function toChatEvent(message: SSEMessage): ChatEvent | null {
       return { type: "token", text: String(body.text ?? "") };
     case "sources":
       return { type: "sources", sources: (body.sources as ChatSource[]) ?? [] };
+    case "trace": {
+      const trace = toTrace(body);
+      return trace ? { type: "trace", trace } : null;
+    }
     case "cctv":
-      return { type: "cctv", observations: (body.observations as CctvObservation[]) ?? [] };
+      return {
+        type: "cctv",
+        observations: Array.isArray(body.observations) ? (body.observations as CctvObservation[]) : [],
+        cameras: toCameras(body.cameras),
+      };
+    case "flood":
+      return { type: "flood", stations: toStations(body.stations) };
     case "form_draft":
       return {
         type: "form_draft",

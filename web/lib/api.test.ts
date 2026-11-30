@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, createApiClient, type LoginResponse, type ServiceRequest } from "./api";
+import { ApiError, apiAssetUrl, createApiClient, type LoginResponse, type ServiceRequest } from "./api";
 
 const BASE = "http://api.test/api/v1";
 
@@ -103,5 +103,68 @@ describe("createApiClient", () => {
 
     expect(list).toHaveLength(1);
     expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe(`${BASE}/admin/requests?status=submitted`);
+  });
+});
+
+describe("alerts client", () => {
+  it("lists alerts without a token and unwraps {items}", async () => {
+    const alert = {
+      id: 1, kind: "traffic", place: "อโศก", level: "high", message: "ตอนนี้อโศกรถติดนะ", camera_key: "asok",
+      frame_url: "/api/v1/cctv/frames/asok", observed_at: "2026-11-30T06:00:00Z", created_at: "2026-11-30T06:00:01Z",
+      read: false, public: false,
+    };
+    const fetchImpl = vi.fn(async () => jsonResponse({ items: [alert] }));
+    const client = createApiClient({ baseUrl: BASE, getToken: () => null, fetchImpl });
+
+    expect(await client.listAlerts()).toEqual([alert]);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${BASE}/alerts`);
+    expect(headerOf(init, "Authorization")).toBeUndefined();
+  });
+
+  it("subscribes to a place and surfaces a 404 when no camera is found", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: 4, place: "อโศก", camera_key: "asok", created_at: "2026-11-30T06:00:00Z" }, 201))
+      .mockResolvedValueOnce(jsonResponse({ code: "not_found", message: "ไม่พบกล้อง" }, 404));
+    const client = createApiClient({ baseUrl: BASE, getToken: () => "jwt", fetchImpl });
+
+    const sub = await client.subscribeAlerts("อโศก");
+    expect(sub.camera_key).toBe("asok");
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${BASE}/alerts/subscriptions`);
+    expect(JSON.parse(String(init.body))).toEqual({ place: "อโศก" });
+
+    await expect(client.subscribeAlerts("ดาวอังคาร")).rejects.toMatchObject({ status: 404, code: "not_found" });
+  });
+
+  it("marks read and deletes a subscription, accepting empty bodies", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("", { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const client = createApiClient({ baseUrl: BASE, getToken: () => "jwt", fetchImpl });
+
+    await expect(client.markAlertRead(7)).resolves.toBeUndefined();
+    await expect(client.deleteAlertSubscription(4)).resolves.toBeUndefined();
+    const calls = fetchImpl.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map(([u, i]) => `${i.method} ${u}`)).toEqual([
+      `POST ${BASE}/alerts/7/read`,
+      `DELETE ${BASE}/alerts/subscriptions/4`,
+    ]);
+  });
+});
+
+describe("apiAssetUrl", () => {
+  it("prefixes a relative frame_url with the API origin and adds a cache key", () => {
+    expect(apiAssetUrl("/api/v1/cctv/frames/asok", undefined, BASE)).toBe("http://api.test/api/v1/cctv/frames/asok");
+    expect(apiAssetUrl("/api/v1/cctv/frames/asok", "2026-11-30T06:00:00Z", BASE)).toBe(
+      "http://api.test/api/v1/cctv/frames/asok?t=2026-11-30T06%3A00%3A00Z",
+    );
+  });
+
+  it("keeps absolute URLs, and returns empty for an empty path", () => {
+    expect(apiAssetUrl("https://cdn.test/f.jpg?x=1", "v", BASE)).toBe("https://cdn.test/f.jpg?x=1&t=v");
+    expect(apiAssetUrl("", "v", BASE)).toBe("");
   });
 });

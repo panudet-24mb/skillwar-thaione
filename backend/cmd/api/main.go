@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"thaione/backend/internal/ai"
+	"thaione/backend/internal/alerts"
 	"thaione/backend/internal/api"
 	"thaione/backend/internal/auth"
+	"thaione/backend/internal/cctvai"
 	"thaione/backend/internal/config"
 	"thaione/backend/internal/seed"
 	"thaione/backend/internal/store"
@@ -80,6 +82,12 @@ func openStore(ctx context.Context, url string, log *slog.Logger) (*store.Store,
 
 func serve(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Logger) error {
 	llm := ai.NewOllama(cfg.OllamaURL, cfg.OllamaModel, cfg.OllamaThink)
+	cctv := cctvai.New(cfg.CCTVAIURL, cfg.CCTVAIKey)
+	vision := ai.NewVision(llm, cctv, st, log)
+	watcher := alerts.New(st, vision, cctv, log)
+	if cfg.AlertInterval > 0 {
+		watcher.Start(ctx, cfg.AlertInterval)
+	}
 	vault, err := auth.NewIDVault(cfg.NationalIDSecret)
 	if err != nil {
 		return err
@@ -89,8 +97,10 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Lo
 	}
 	handler := api.New(api.Deps{
 		Store:      st,
-		Assistant:  ai.NewAssistant(llm, st, log),
+		Assistant:  ai.NewAssistant(llm, st, log).WithCCTV(cctv, vision),
 		AIHealth:   llm,
+		CCTV:       cctv,
+		Alerts:     watcher,
 		Tokens:     auth.NewIssuer(cfg.JWTSecret),
 		CardReader: api.HTTPCardReader{URL: cfg.OCRURL},
 		IDVault:    vault,
@@ -107,7 +117,7 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Lo
 	}
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("api listening", "addr", srv.Addr, "model", cfg.OllamaModel, "web_origins", cfg.WebOrigins)
+		log.Info("api listening", "addr", srv.Addr, "model", cfg.OllamaModel, "web_origins", cfg.WebOrigins, "cctv_ai", cfg.CCTVAIURL, "alert_interval", cfg.AlertInterval.String())
 		errCh <- srv.ListenAndServe()
 	}()
 	select {

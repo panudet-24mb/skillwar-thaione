@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 )
 
 // Config holds every runtime setting.
@@ -21,12 +22,18 @@ type Config struct {
 	OllamaThink string
 	HandbookCSV string
 	WebOrigins  []string
+	CCTVAIURL   string
+	CCTVAIKey   string
+	// AlertInterval is how often the alert watcher runs; 0 turns it off.
+	AlertInterval time.Duration
 	// OCRURL is the card OCR service (ocr/, OpenThai2.2) used for ID card sign-in.
 	OCRURL string
 	// NationalIDSecret keys the HMAC lookup and AES-GCM copy of national IDs.
 	// Falls back to JWT_SECRET when unset; set it so rotating JWT_SECRET does not lock users out.
 	NationalIDSecret string
 }
+
+const defaultAlertInterval = 3 * time.Minute
 
 // Load reads the environment. Secrets have no defaults.
 func Load() (Config, error) {
@@ -41,9 +48,16 @@ func Load() (Config, error) {
 		OllamaThink: os.Getenv("OLLAMA_THINK"),
 		HandbookCSV: getenv("HANDBOOK_CSV", "../research/onegov/data/service-handbook-opdc.csv"),
 		WebOrigins:  splitList(getenv("WEB_ORIGIN", "http://localhost:3000")),
-		OCRURL:      strings.TrimRight(getenv("OCR_URL", "http://127.0.0.1:8090"), "/"),
+		CCTVAIURL:   strings.TrimRight(getenv("CCTV_AI_URL", "http://127.0.0.1:8090"), "/"),
+		CCTVAIKey:   os.Getenv("CCTV_AI_KEY"),
+		OCRURL:      strings.TrimRight(getenv("OCR_URL", "http://127.0.0.1:8091"), "/"),
 	}
 	c.NationalIDSecret = getenv("NATIONAL_ID_SECRET", c.JWTSecret)
+	interval, err := parseInterval(os.Getenv("ALERT_INTERVAL"))
+	if err != nil {
+		return c, err
+	}
+	c.AlertInterval = interval
 	var missing []string
 	for name, v := range map[string]string{"DATABASE_URL": c.DatabaseURL, "JWT_SECRET": c.JWTSecret, "CCTV_API_KEY": c.CCTVAPIKey} {
 		if v == "" {
@@ -86,6 +100,22 @@ func LoadDotEnv(path string) error {
 		}
 	}
 	return scanner.Err()
+}
+
+// parseInterval reads ALERT_INTERVAL such as "3m" or "90s"; empty means 3 minutes, "0" turns the watcher off.
+func parseInterval(raw string) (time.Duration, error) {
+	raw = strings.TrimSpace(raw)
+	switch raw {
+	case "":
+		return defaultAlertInterval, nil
+	case "0":
+		return 0, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d < 10*time.Second {
+		return 0, fmt.Errorf("ALERT_INTERVAL must be a duration of at least 10s such as 3m, or 0 to turn alerts off (got %q)", raw)
+	}
+	return d, nil
 }
 
 func getenv(key, fallback string) string {

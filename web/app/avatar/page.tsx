@@ -192,7 +192,7 @@ export default function AvatarPage() {
           <div className="panel reply log" aria-live="polite" aria-label="คำตอบล่าสุด" data-testid="avatar-reply">
             {!lastBot && <p className="muted">คำตอบของน้องวันจะแสดงที่นี่ด้วย</p>}
             {lastUser && <ChatMessageView message={lastUser} />}
-            {lastBot && <ChatMessageView message={lastBot} />}
+            {lastBot && <ChatMessageView message={lastBot} compact />}
           </div>
 
           <form className="composer-row" onSubmit={onSubmit} autoComplete="off">
