@@ -6,6 +6,7 @@ import {
   errorMessage,
   getToken,
   type ChatEvent,
+  type ChatHistoryItem,
   type ChatSource,
   type CctvCamera,
   type CctvObservation,
@@ -61,6 +62,13 @@ export function applyEvent(m: ChatMessage, e: ChatEvent): ChatMessage {
   }
 }
 
+/** A stored turn from GET /chat/history as a message bubble. */
+export function historyMessage(h: ChatHistoryItem): ChatMessage {
+  return h.role === "user"
+    ? { ...botMessage(h.content), role: "user" }
+    : botMessage(h.content, { sources: h.sources ?? [] });
+}
+
 /** Keeps a draft across the login redirect so the user can still confirm it. */
 export function savePendingDraft(draft: FormDraft): void {
   try {
@@ -91,6 +99,8 @@ export function useChat(options: UseChatOptions = {}) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const sessionRef = useRef<string | null>(null);
+  // The open conversation, for the chat history list (the ref is what requests use).
+  const [currentSession, setCurrentSession] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const optsRef = useRef(options);
   useEffect(() => {
@@ -108,16 +118,13 @@ export function useChat(options: UseChatOptions = {}) {
       if (sid && getToken()) {
         try {
           const history = await api.chatHistory(sid);
-          restored = history.map((h) =>
-            h.role === "user"
-              ? { ...botMessage(h.content), role: "user" as const }
-              : botMessage(h.content, { sources: h.sources ?? [] }),
-          );
+          restored = history.map(historyMessage);
         } catch {
           /* history is optional: start a fresh view */
         }
       }
       if (pending) restored.push(botMessage("นี่คือร่างแบบฟอร์มที่ค้างไว้ ตรวจข้อมูลแล้วกดยืนยันได้เลยค่ะ", { drafts: [pending] }));
+      if (!cancelled) setCurrentSession(sid);
       if (!cancelled && restored.length) setMessages((cur) => [...restored, ...cur]);
     })();
     return () => {
@@ -148,6 +155,7 @@ export function useChat(options: UseChatOptions = {}) {
         final = applyEvent(final, e);
         if (e.type === "done" && e.session_id) {
           sessionRef.current = e.session_id;
+          setCurrentSession(e.session_id);
           localStorage.setItem(SESSION_KEY, e.session_id);
         }
         update(bot.id, (m) => applyEvent(m, e));
@@ -171,10 +179,22 @@ export function useChat(options: UseChatOptions = {}) {
   const reset = useCallback(() => {
     abortRef.current?.abort();
     sessionRef.current = null;
+    setCurrentSession(null);
     localStorage.removeItem(SESSION_KEY);
     setMessages([]);
     setBusy(false);
   }, []);
 
-  return { messages, busy, send, reset };
+  /** Opens an earlier conversation from the chat history; later questions continue it. */
+  const open = useCallback(async (sessionId: string) => {
+    abortRef.current?.abort();
+    setBusy(false);
+    const history = await api.chatHistory(sessionId);
+    sessionRef.current = sessionId;
+    setCurrentSession(sessionId);
+    localStorage.setItem(SESSION_KEY, sessionId);
+    setMessages(history.map(historyMessage));
+  }, []);
+
+  return { messages, busy, send, reset, open, sessionId: currentSession };
 }

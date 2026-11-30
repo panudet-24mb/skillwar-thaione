@@ -154,9 +154,11 @@ type FormField struct {
 
 // FormTemplate is a government form layout (FR5.1).
 type FormTemplate struct {
-	ID        int64       `json:"id"`
-	Code      string      `json:"code"`
-	Title     string      `json:"title"`
+	ID    int64  `json:"id"`
+	Code  string `json:"code"`
+	Title string `json:"title"`
+	// Category groups documents by type, e.g. "มอบอำนาจ" or "คำร้อง".
+	Category  string      `json:"category"`
 	Agency    string      `json:"agency"`
 	SourceURL string      `json:"source_url"`
 	Fields    []FormField `json:"fields"`
@@ -167,13 +169,24 @@ type FormSummary struct {
 	ID        int64  `json:"id"`
 	Code      string `json:"code"`
 	Title     string `json:"title"`
+	Category  string `json:"category"`
 	Agency    string `json:"agency"`
 	SourceURL string `json:"source_url"`
 }
 
 // Summary drops the fields of a template.
 func (t FormTemplate) Summary() FormSummary {
-	return FormSummary{ID: t.ID, Code: t.Code, Title: t.Title, Agency: t.Agency, SourceURL: t.SourceURL}
+	return FormSummary{ID: t.ID, Code: t.Code, Title: t.Title, Category: t.Category, Agency: t.Agency, SourceURL: t.SourceURL}
+}
+
+// ChatSession is one conversation in a user's chat history.
+type ChatSession struct {
+	SessionID string `json:"session_id"`
+	// Title is the first question the user asked in the session.
+	Title        string    `json:"title"`
+	MessageCount int       `json:"message_count"`
+	StartedAt    time.Time `json:"started_at"`
+	LastAt       time.Time `json:"last_at"`
 }
 
 // FormData maps field keys to values.
@@ -181,12 +194,14 @@ type FormData map[string]string
 
 // Submission is a filled form saved after the user confirmed it (FR5.4).
 type Submission struct {
-	ID            int64     `json:"id"`
-	TemplateID    int64     `json:"template_id"`
-	TemplateTitle string    `json:"template_title"`
-	UserID        int64     `json:"-"`
-	Data          FormData  `json:"data"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID               int64     `json:"id"`
+	TemplateID       int64     `json:"template_id"`
+	TemplateTitle    string    `json:"template_title"`
+	TemplateCode     string    `json:"template_code"`
+	TemplateCategory string    `json:"template_category"`
+	UserID           int64     `json:"-"`
+	Data             FormData  `json:"data"`
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 // FormDraft is a chat-built draft; it is never persisted by the backend (FR3.5).

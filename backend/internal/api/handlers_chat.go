@@ -153,3 +153,13 @@ func (s *Server) handleChatHistory(w http.ResponseWriter, r *http.Request, u mod
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
+
+// handleChatSessions lists the signed-in user's past conversations, most recent first.
+func (s *Server) handleChatSessions(w http.ResponseWriter, r *http.Request, u model.User) {
+	items, err := s.Store.ChatSessions(r.Context(), u.ID, 50)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}

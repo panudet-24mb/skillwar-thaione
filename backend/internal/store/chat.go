@@ -46,3 +46,29 @@ func (s *Store) ChatHistory(ctx context.Context, userID int64, sessionID string,
 	}
 	return items, rows.Err()
 }
+
+// ChatSessions lists a user's conversations, most recent first. The title is the
+// first question asked in each session.
+func (s *Store) ChatSessions(ctx context.Context, userID int64, limit int) ([]model.ChatSession, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT session_id,
+		       COALESCE((ARRAY_AGG(content ORDER BY id) FILTER (WHERE role = 'user'))[1], ''),
+		       COUNT(*), MIN(created_at), MAX(created_at)
+		FROM chat_messages WHERE user_id = $1
+		GROUP BY session_id
+		ORDER BY MAX(created_at) DESC
+		LIMIT $2`, userID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("chat sessions: %w", err)
+	}
+	defer rows.Close()
+	items := []model.ChatSession{}
+	for rows.Next() {
+		var c model.ChatSession
+		if err := rows.Scan(&c.SessionID, &c.Title, &c.MessageCount, &c.StartedAt, &c.LastAt); err != nil {
+			return nil, fmt.Errorf("scan chat session: %w", err)
+		}
+		items = append(items, c)
+	}
+	return items, rows.Err()
+}

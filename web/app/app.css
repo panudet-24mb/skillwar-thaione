@@ -37,6 +37,13 @@
 .chat-top .bp-title small{font-size:var(--text-xs);color:var(--color-ink-2)}
 .log{overflow-y:auto;overscroll-behavior:contain;padding:var(--space-sm);display:flex;flex-direction:column;gap:var(--space-xs);background:linear-gradient(180deg,var(--color-paper),var(--color-card) 40%);border-radius:var(--radius-lg);box-shadow:inset 0 0 0 1px var(--color-rule)}
 .log .bm{max-width:min(88%,40rem)}
+/* messages keep their height so the log overflows and scrolls instead of squashing them */
+.log>*{flex-shrink:0}
+/* chat history items and category filters */
+button.row-card{border:0;font:inherit;color:inherit}
+button.row-card[aria-current=true]{box-shadow:inset 0 0 0 2px var(--color-blue)}
+.qr[aria-pressed=true]{background:var(--color-dark);color:var(--color-on-dark)}
+.badge.category{background:var(--pastel-lilac);color:var(--tone-lilac)}
 .composer-row{display:flex;align-items:flex-end;gap:6px;padding:var(--space-2xs);background:var(--color-card);border-radius:28px;box-shadow:var(--shadow-card),inset 0 0 0 1px var(--color-rule)}
 .composer-row textarea{flex:1;min-width:0;min-height:var(--tap);max-height:8rem;padding:0.55rem var(--space-sm);border:0;border-radius:var(--radius-md);background:transparent;resize:none;outline:none;font-size:var(--text-md);line-height:1.5}
 .composer-row:focus-within{box-shadow:var(--shadow-card),0 0 0 3px var(--color-focus)}

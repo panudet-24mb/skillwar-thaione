@@ -23,6 +23,7 @@ type Store interface {
 	GetUser(ctx context.Context, id int64) (model.User, error)
 	SaveChatMessage(ctx context.Context, userID int64, sessionID string, msg model.ChatMessage) error
 	ChatHistory(ctx context.Context, userID int64, sessionID string, limit int) ([]model.ChatMessage, error)
+	ChatSessions(ctx context.Context, userID int64, limit int) ([]model.ChatSession, error)
 	InsertObservation(ctx context.Context, o model.CCTVObservation) (model.CCTVObservation, error)
 	LatestObservations(ctx context.Context) ([]model.CCTVObservation, error)
 	ListForms(ctx context.Context) ([]model.FormTemplate, error)
@@ -96,6 +97,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"/me", s.withUser(s.handleMe))
 	mux.HandleFunc("POST "+p+"/chat", s.handleChat)
 	mux.HandleFunc("GET "+p+"/chat/history", s.withUser(s.handleChatHistory))
+	mux.HandleFunc("GET "+p+"/chat/sessions", s.withUser(s.handleChatSessions))
 	mux.HandleFunc("POST "+p+"/cctv/observations", s.handleCreateObservation)
 	mux.HandleFunc("GET "+p+"/cctv/observations/latest", s.handleLatestObservations)
 	mux.HandleFunc("GET "+p+"/cctv/frames/{key}", s.handleFrame)

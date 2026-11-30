@@ -56,6 +56,7 @@ export function SiteHeader() {
     { href: "/#kiosk", label: "ตู้ ThaiOne" },
     { href: "/#services", label: "บริการ" },
     { href: "/requests", label: "คำขอของฉัน" },
+    { href: "/documents", label: "เอกสารของฉัน" },
     ...(user?.role === "staff" ? [{ href: "/admin", label: "หลังบ้าน" }] : []),
   ];
 

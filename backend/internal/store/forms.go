@@ -8,12 +8,12 @@ import (
 	"thaione/backend/internal/model"
 )
 
-const templateColumns = `id, code, title, agency, source_url, fields`
+const templateColumns = `id, code, title, category, agency, source_url, fields`
 
 func scanTemplate(row interface{ Scan(...any) error }) (model.FormTemplate, error) {
 	var t model.FormTemplate
 	var raw []byte
-	if err := row.Scan(&t.ID, &t.Code, &t.Title, &t.Agency, &t.SourceURL, &raw); err != nil {
+	if err := row.Scan(&t.ID, &t.Code, &t.Title, &t.Category, &t.Agency, &t.SourceURL, &raw); err != nil {
 		return t, err
 	}
 	if err := json.Unmarshal(raw, &t.Fields); err != nil {
@@ -29,10 +29,11 @@ func (s *Store) UpsertFormTemplate(ctx context.Context, t model.FormTemplate) er
 		return fmt.Errorf("encode form fields: %w", err)
 	}
 	_, err = s.pool.Exec(ctx, `
-		INSERT INTO form_templates (code, title, agency, source_url, fields) VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO form_templates (code, title, category, agency, source_url, fields) VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (code) DO UPDATE
-		SET title = EXCLUDED.title, agency = EXCLUDED.agency, source_url = EXCLUDED.source_url, fields = EXCLUDED.fields`,
-		t.Code, t.Title, t.Agency, t.SourceURL, fields)
+		SET title = EXCLUDED.title, category = EXCLUDED.category, agency = EXCLUDED.agency,
+		    source_url = EXCLUDED.source_url, fields = EXCLUDED.fields`,
+		t.Code, t.Title, t.Category, t.Agency, t.SourceURL, fields)
 	return err
 }
 
@@ -67,13 +68,13 @@ func (s *Store) GetFormByCode(ctx context.Context, code string) (model.FormTempl
 }
 
 const submissionSelect = `
-	SELECT s.id, s.template_id, t.title, s.user_id, s.data, s.created_at
+	SELECT s.id, s.template_id, t.title, t.code, t.category, s.user_id, s.data, s.created_at
 	FROM form_submissions s JOIN form_templates t ON t.id = s.template_id`
 
 func scanSubmission(row interface{ Scan(...any) error }) (model.Submission, error) {
 	var sub model.Submission
 	var raw []byte
-	if err := row.Scan(&sub.ID, &sub.TemplateID, &sub.TemplateTitle, &sub.UserID, &raw, &sub.CreatedAt); err != nil {
+	if err := row.Scan(&sub.ID, &sub.TemplateID, &sub.TemplateTitle, &sub.TemplateCode, &sub.TemplateCategory, &sub.UserID, &raw, &sub.CreatedAt); err != nil {
 		return sub, err
 	}
 	if err := json.Unmarshal(raw, &sub.Data); err != nil {
