@@ -35,3 +35,14 @@
 - NFR2 (token แรกภายใน 5 วินาที): ผ่านสำหรับคำถามทั่วไป (4.3 ถึง 4.95 วินาที) และคำถาม CCTV (1.5 วินาที) แต่ไม่ผ่านสำหรับคำถามที่ต้องเรียก tool ก่อน (7.5 วินาที) วัดกับ `qwen2.5:7b`
 - หน้าแรกไม่ได้ทำ autoplay, typewriter และ View Transitions ของ mockup
 - แก้หลังผู้ใช้ทดสอบ: คำถามที่ส่งมาจากหน้าแรก (`/chat?q=`) ค้างที่จุดสามจุดตลอด เพราะ cleanup ของ `useChat` ยกเลิก request ระหว่างที่ React StrictMode mount ซ้ำ แก้ใน `web/lib/useChat.ts` และตรวจด้วย headless Chrome แล้วว่าคำตอบขึ้นภายใน 5 วินาที
+
+## รอบแก้ตามคำขอ (Steps 15 ถึง 21)
+
+- **Orchestration** (`backend/internal/ai/{classify,retrieve,vision,orchestrator}.go`): classify (keyword ก่อน แล้วเรียกโมเดลแบบ JSON เมื่อไม่แน่ใจ ~0.5 วินาที) แล้ว retrieve ตาม intent (คู่มือ, กล้องจาก cctv-ai พร้อมวิเคราะห์ภาพด้วย qwen3.5, flood-watch, ฟอร์ม) แล้ว generate พร้อม tools ของฟอร์มและ cctv-ai; ทุกขั้นส่ง SSE `trace`
+- **CCTV AI**: merge `feat/cctv-ai` เข้ามาที่ `services/cctv-ai/` (รันด้วย `make cctv`, ใช้ `go.dev.mod` เพราะเครื่องนี้มี Go 1.25), core เรียกผ่าน `backend/internal/cctvai`, proxy ภาพที่ `/api/v1/cctv/frames/{key}`
+- **แจ้งเตือน**: `backend/internal/alerts` watcher ทุก 3 นาที, `/api/v1/alerts*`, ตัวอย่างจริง "ตอนนี้อโศกรถติดหนักมาก เลี่ยงได้ควรเลี่ยงนะ (กล้อง TF-RW-03 อโศก-เพชร 13:42)"
+- **งานทีมอื่นที่รวมเข้ามา**: `feat/web` (login ด้วยบัตรประชาชน, OCR ย้ายไปพอร์ต 8091 เพราะ cctv-ai ใช้ 8090, ประวัติแชทและเอกสาร), `feat/kiosk` (UI kiosk บน `/avatar`)
+- **เสียง**: `POST /api/v1/tts` ผ่าน ElevenLabs (`eleven_flash_v2_5`), cache ตาม hash, จำกัด 30 ครั้งต่อนาทีต่อ IP; key อยู่ใน `backend/.env` ที่ git ignore เท่านั้น
+- **เทสต์**: `go test ./internal/...` ผ่านทุกแพ็กเกจ, vitest 56/56, `tsc --noEmit` ผ่าน
+- **รันจริง**: "ตอนนี้อโศกรถติดไหม" ได้ trace ครบ 3 ขั้น, กล้อง 2 ตัวพร้อมผลวิเคราะห์ (severe และ low), token แรก 6.9 วินาที รวม 8.2 วินาที; `/tts` 200 `audio/mpeg` 0.4 ถึง 0.6 วินาที, cache hit 0.0005 วินาที
+- **ข้อควรระวัง**: Ollama ทำทีละคำขอ ตอน watcher วิเคราะห์ภาพ แชทต้องรอ; คำถามที่โมเดลเรียก tool เพิ่ม token แรกอาจถึง 12 วินาที; key ElevenLabs เคยถูกวางในแชท ควร rotate
