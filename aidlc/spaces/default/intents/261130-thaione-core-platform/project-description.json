@@ -1,0 +1,1 @@
+"ระบบหลัก ThaiOne (core) หน้าบ้าน Next.js หลังบ้าน Golang: API กลาง, AI Q&A ที่ใช้ metadata จาก CCTV, บริการรัฐ เช่น ต่ออายุบัตรประชาชน, ผู้ใช้และสิทธิ์ ต้องออก API contract (OpenAPI) ไว้ที่ contracts/ ให้ Kiosk, Web และ CCTV ใช้ ข้อมูลต้องเป็น production จริง ต้องส่งวันนี้ช่วงบ่าย"

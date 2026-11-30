@@ -6,5 +6,13 @@
     "scope": "classic",
     "status": "in-flight",
     "request": "7b6cfa7d"
+  },
+  {
+    "uuid": "01a22a7f-e98a-7b5b-9a24-630b3c3f7980",
+    "slug": "thaione-core-platform",
+    "dirName": "261130-thaione-core-platform",
+    "scope": "express",
+    "status": "in-flight",
+    "request": "5b1e19ce"
   }
 ]

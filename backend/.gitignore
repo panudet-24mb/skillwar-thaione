@@ -1,0 +1,4 @@
+# The root .gitignore ignores .env.*; keep the example file tracked.
+!.env.example
+.env
+/bin/

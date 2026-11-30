@@ -1,0 +1,13 @@
+{
+  "camera_id": "BKK-SILOM-01",
+  "location_name": "แยกศาลาแดง",
+  "lat": 13.7286,
+  "lng": 100.5341,
+  "observed_at": "2026-11-30T10:15:00+07:00",
+  "vehicle_count": 42,
+  "person_count": 15,
+  "congestion_level": "high",
+  "events": [
+    { "type": "accident", "description": "รถชนท้าย 2 คัน ช่องซ้าย" }
+  ]
+}
