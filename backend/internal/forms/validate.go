@@ -89,6 +89,14 @@ func Validate(t model.FormTemplate, data model.FormData) error {
 	return nil
 }
 
+// ValidateField checks the format of one non-empty value (used when a kiosk saves a field).
+func ValidateField(f model.FormField, v string) error {
+	if v == "" {
+		return nil
+	}
+	return validateValue(f, v)
+}
+
 func validateValue(f model.FormField, v string) error {
 	if utf8.RuneCountInString(v) > maxValueLength {
 		return &FieldError{Field: f.Key, Message: fmt.Sprintf("ยาวเกิน %d ตัวอักษร", maxValueLength)}

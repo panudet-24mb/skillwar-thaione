@@ -21,21 +21,24 @@ type Config struct {
 	OllamaThink string
 	HandbookCSV string
 	WebOrigins  []string
+	// KioskDataKey is the 64-hex AES key for kiosk drafts; empty derives one from JWT_SECRET (development only).
+	KioskDataKey string
 }
 
 // Load reads the environment. Secrets have no defaults.
 func Load() (Config, error) {
 	c := Config{
-		Port:        getenv("PORT", "8080"),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		JWTSecret:   os.Getenv("JWT_SECRET"),
-		CCTVAPIKey:  os.Getenv("CCTV_API_KEY"),
-		StaffPhones: splitList(os.Getenv("STAFF_PHONES")),
-		OllamaURL:   strings.TrimRight(getenv("OLLAMA_URL", "http://localhost:11434"), "/"),
-		OllamaModel: getenv("OLLAMA_MODEL", "qwen3.5:9b"),
-		OllamaThink: os.Getenv("OLLAMA_THINK"),
-		HandbookCSV: getenv("HANDBOOK_CSV", "../research/onegov/data/service-handbook-opdc.csv"),
-		WebOrigins:  splitList(getenv("WEB_ORIGIN", "http://localhost:3000")),
+		Port:         getenv("PORT", "8080"),
+		DatabaseURL:  os.Getenv("DATABASE_URL"),
+		JWTSecret:    os.Getenv("JWT_SECRET"),
+		CCTVAPIKey:   os.Getenv("CCTV_API_KEY"),
+		StaffPhones:  splitList(os.Getenv("STAFF_PHONES")),
+		OllamaURL:    strings.TrimRight(getenv("OLLAMA_URL", "http://localhost:11434"), "/"),
+		OllamaModel:  getenv("OLLAMA_MODEL", "qwen3.5:9b"),
+		OllamaThink:  os.Getenv("OLLAMA_THINK"),
+		HandbookCSV:  getenv("HANDBOOK_CSV", "../research/onegov/data/service-handbook-opdc.csv"),
+		WebOrigins:   splitList(getenv("WEB_ORIGIN", "http://localhost:3000")),
+		KioskDataKey: os.Getenv("KIOSK_DATA_KEY"),
 	}
 	var missing []string
 	for name, v := range map[string]string{"DATABASE_URL": c.DatabaseURL, "JWT_SECRET": c.JWTSecret, "CCTV_API_KEY": c.CCTVAPIKey} {

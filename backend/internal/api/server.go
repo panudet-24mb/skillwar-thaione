@@ -12,6 +12,7 @@ import (
 	"thaione/backend/internal/ai"
 	"thaione/backend/internal/auth"
 	"thaione/backend/internal/model"
+	"thaione/backend/internal/sealbox"
 )
 
 // Store is the persistence the handlers use.
@@ -52,6 +53,9 @@ type Deps struct {
 	AIHealth   HealthChecker
 	Tokens     *auth.Issuer
 	CCTVAPIKey string
+	// Kiosk and Seal enable the kiosk endpoints; both nil turns them off.
+	Kiosk      KioskStore
+	Seal       *sealbox.Box
 	WebOrigins []string
 	Log        *slog.Logger
 	Now        func() time.Time
@@ -95,6 +99,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+p+"/requests/{id}", s.withUser(s.handleGetRequest))
 	mux.HandleFunc("GET "+p+"/admin/requests", s.withStaff(s.handleAdminListRequests))
 	mux.HandleFunc("PATCH "+p+"/admin/requests/{id}/status", s.withStaff(s.handleAdminUpdateStatus))
+	s.kioskRoutes(mux, p)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, &apiError{Code: "not_found", Message: "ไม่พบ endpoint นี้"})
 	})

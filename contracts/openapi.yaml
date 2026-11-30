@@ -19,6 +19,8 @@ tags:
   - name: forms
   - name: requests
   - name: admin
+  - name: kiosk
+    description: ตู้ ThaiOne (research/kiosk/kiosk-steps.md Phase 1-2)
 components:
   securitySchemes:
     bearerAuth:
@@ -244,6 +246,69 @@ components:
       properties:
         status: { $ref: '#/components/schemas/RequestStatus' }
         note: { type: string, maxLength: 1000 }
+    KioskMeta:
+      type: object
+      description: ตู้ไหนและผู้ใช้ทำด้วยวิธีใด ส่งมากับทุกคำขอของ journey
+      properties:
+        kiosk: { type: string, maxLength: 40, description: "รหัสตู้ ตัวอักษร ตัวเลข - _ เท่านั้น" }
+        input_mode: { type: string, enum: ['', touch, voice, keypad, volunteer] }
+        actor: { type: string, enum: ['', self, volunteer, staff, proxy] }
+    HandbookItem:
+      type: object
+      required: [id, title, agency, ministry, category, procedure_type, days, fee, doc_count, criteria, updated_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        agency: { type: string }
+        ministry: { type: string }
+        category: { type: string }
+        procedure_type: { type: string }
+        days: { type: number }
+        fee: { type: number }
+        doc_count: { type: integer }
+        criteria: { type: string }
+        updated_at: { type: [string, 'null'], format: date-time }
+        score: { type: number }
+    JourneyStep: { type: string, enum: [consent, documents, form, review, done] }
+    JourneyStatus: { type: string, enum: [active, paused, submitted, abandoned, expired] }
+    Journey:
+      type: object
+      description: เรื่องที่กำลังทำที่ตู้ ค่าใน data เข้ารหัสในฐานข้อมูล และส่งให้เฉพาะเจ้าของเรื่อง ถูกลบเมื่อส่ง ยกเลิก หรือหมดอายุ 90 วัน
+      required: [id, ref_code, service, handbook_id, template_id, template_title, step, status, filled_keys, expires_at, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        ref_code: { type: string, example: K-7Q4M-2ZP9 }
+        service: { type: string }
+        handbook_id: { type: string }
+        template_id: { type: integer }
+        template_title: { type: string }
+        step: { $ref: '#/components/schemas/JourneyStep' }
+        status: { $ref: '#/components/schemas/JourneyStatus' }
+        filled_keys: { type: array, items: { type: string } }
+        submission_id: { type: [integer, 'null'] }
+        request_id: { type: [integer, 'null'] }
+        request_no: { type: string }
+        started_kiosk: { type: string }
+        last_kiosk: { type: string }
+        consent_at: { type: [string, 'null'], format: date-time }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        data: { type: object, additionalProperties: { type: string } }
+        missing_fields: { type: array, items: { type: string } }
+    JourneyEvent:
+      type: object
+      description: บันทึกขั้นตอน เพิ่มได้อย่างเดียว มีแค่ชื่อช่อง ไม่มีค่าที่กรอก
+      properties:
+        id: { type: integer }
+        journey_id: { type: integer }
+        kiosk: { type: string }
+        event: { type: string }
+        step: { type: string }
+        field_key: { type: string }
+        actor: { type: string }
+        input_mode: { type: string }
+        created_at: { type: string, format: date-time }
 paths:
   /health:
     get:
@@ -570,3 +635,221 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example: { code: invalid_transition, message: "เปลี่ยนจาก submitted เป็น approved ไม่ได้" }
+  /handbook/search:
+    get:
+      tags: [kiosk]
+      summary: ค้นคู่มือประชาชนโดยไม่ต้องเข้าสู่ระบบ (สูงสุด 10 รายการ)
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, maxLength: 200 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 10, default: 5 } }
+      responses:
+        '200': { description: ผลค้น, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/HandbookItem' } } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /handbook/{id}:
+    get:
+      tags: [kiosk]
+      summary: รายละเอียดบริการจากคู่มือประชาชน
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: บริการ, content: { application/json: { schema: { $ref: '#/components/schemas/HandbookItem' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /kiosk/usage:
+    post:
+      tags: [kiosk]
+      summary: นับการใช้งานแบบไม่ระบุตัวตน (ห้ามส่งข้อความที่พิมพ์ เสียง หรือข้อมูลส่วนบุคคล)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event]
+              properties:
+                kiosk: { type: string }
+                event: { type: string, enum: [visit, search, view_service, print, help, talk, start_task, reset] }
+                category: { type: string, maxLength: 60 }
+      responses:
+        '204': { description: บันทึกแล้ว }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /kiosk/journeys:
+    post:
+      tags: [kiosk]
+      summary: เริ่มเรื่องใหม่ (ขั้นแรกคือ consent)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/KioskMeta' }
+                - type: object
+                  required: [template_id, service]
+                  properties:
+                    template_id: { type: integer }
+                    service: { type: string, maxLength: 200 }
+                    handbook_id: { type: string, maxLength: 64 }
+      responses:
+        '201': { description: สร้างแล้ว, content: { application/json: { schema: { $ref: '#/components/schemas/Journey' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    get:
+      tags: [kiosk]
+      summary: เรื่องของฉันใน 90 วันล่าสุด (ไม่มีค่าที่กรอก)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: รายการ, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/Journey' } } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /kiosk/journeys/{id}:
+    get:
+      tags: [kiosk]
+      summary: เรื่องพร้อมค่าที่กรอกแล้วและช่องที่ยังขาด (เฉพาะเจ้าของ)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: เรื่องล่าสุด, content: { application/json: { schema: { $ref: '#/components/schemas/Journey' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "เรื่องปิดแล้ว (journey_closed), ยังไม่ยินยอม (consent_required) หรือข้ามขั้น (invalid_step)" }
+    patch:
+      tags: [kiosk]
+      summary: บันทึกขั้น พัก/ทำต่อ และช่องที่แก้ ทุกการเปลี่ยนเขียนลง journey events
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/KioskMeta' }
+                - type: object
+                  properties:
+                    step: { type: string, enum: [consent, documents, form, review] }
+                    status: { type: string, enum: [paused, active] }
+                    data: { type: object, additionalProperties: { type: string }, description: "เฉพาะช่องที่ส่งมา ส่งค่าว่างเพื่อลบ ต้องยินยอมก่อน" }
+      responses:
+        '200': { description: เรื่องล่าสุด, content: { application/json: { schema: { $ref: '#/components/schemas/Journey' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "เรื่องปิดแล้ว (journey_closed), ยังไม่ยินยอม (consent_required) หรือข้ามขั้น (invalid_step)" }
+  /kiosk/journeys/{id}/consent:
+    post:
+      tags: [kiosk]
+      summary: บันทึกความยินยอม แล้วไปขั้น documents
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/KioskMeta' }
+                - type: object
+                  required: [method]
+                  properties:
+                    method: { type: string, enum: [touch, voice, sign, volunteer_read] }
+      responses:
+        '200': { description: เรื่องล่าสุด, content: { application/json: { schema: { $ref: '#/components/schemas/Journey' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "เรื่องปิดแล้ว (journey_closed), ยังไม่ยินยอม (consent_required) หรือข้ามขั้น (invalid_step)" }
+  /kiosk/journeys/{id}/events:
+    post:
+      tags: [kiosk]
+      summary: บันทึกเหตุการณ์จากตู้ เช่น เรียกเจ้าหน้าที่ พิมพ์ อ่านออกเสียง
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/KioskMeta' }
+                - type: object
+                  required: [event]
+                  properties:
+                    event: { type: string, enum: [help_requested, assisted, printed, read_aloud, language_changed, text_size_changed, timeout_warning] }
+      responses:
+        '204': { description: บันทึกแล้ว }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: เรื่องยกเลิกหรือหมดอายุแล้ว }
+  /kiosk/journeys/{id}/submit:
+    post:
+      tags: [kiosk]
+      summary: ส่งเรื่อง สร้าง submission และ request แล้วลบค่าที่กรอกออกจาก journey
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KioskMeta' }
+      responses:
+        '200': { description: เรื่องล่าสุด, content: { application/json: { schema: { $ref: '#/components/schemas/Journey' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "เรื่องปิดแล้ว (journey_closed), ยังไม่ยินยอม (consent_required) หรือข้ามขั้น (invalid_step)" }
+  /kiosk/journeys/{id}/discard:
+    post:
+      tags: [kiosk]
+      summary: ยกเลิกและลบค่าที่กรอก (บันทึกขั้นตอนยังเก็บไว้)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KioskMeta' }
+      responses:
+        '200': { description: เรื่องล่าสุด, content: { application/json: { schema: { $ref: '#/components/schemas/Journey' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "เรื่องปิดแล้ว (journey_closed), ยังไม่ยินยอม (consent_required) หรือข้ามขั้น (invalid_step)" }
+  /admin/kiosk/journeys:
+    get:
+      tags: [admin, kiosk]
+      summary: รายการเรื่องที่ตู้ (ไม่มีค่าที่กรอก)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/JourneyStatus' } }
+      responses:
+        '200': { description: รายการ }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/kiosk/journeys/{id}/events:
+    get:
+      tags: [admin, kiosk]
+      summary: เส้นเวลาของเรื่อง ทุกครั้งที่เปิดดูจะบันทึกใน kiosk_access_log
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: เรื่องและบันทึกขั้นตอน
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  journey: { $ref: '#/components/schemas/Journey' }
+                  events: { type: array, items: { $ref: '#/components/schemas/JourneyEvent' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }

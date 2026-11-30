@@ -87,14 +87,71 @@ export interface ChatHistoryItem {
   created_at?: string;
 }
 
+/* ---------- kiosk (research/kiosk/kiosk-steps.md Phase 1-2) ---------- */
+
+export interface HandbookItem {
+  id: string;
+  title: string;
+  agency: string;
+  ministry: string;
+  category: string;
+  procedure_type: string;
+  days: number;
+  fee: number;
+  doc_count: number;
+  criteria: string;
+  updated_at: string | null;
+  score?: number;
+}
+
+export const JOURNEY_STEPS = ["consent", "documents", "form", "review", "done"] as const;
+export type JourneyStep = (typeof JOURNEY_STEPS)[number];
+export type JourneyStatus = "active" | "paused" | "submitted" | "abandoned" | "expired";
+export type InputMode = "" | "touch" | "voice" | "keypad" | "volunteer";
+export type UsageEvent = "visit" | "search" | "view_service" | "print" | "help" | "talk" | "start_task" | "reset";
+export type JourneyClientEvent =
+  | "help_requested" | "assisted" | "printed" | "read_aloud" | "language_changed" | "text_size_changed" | "timeout_warning";
+
+export interface Journey {
+  id: number;
+  ref_code: string;
+  service: string;
+  handbook_id: string;
+  template_id: number;
+  template_title: string;
+  step: JourneyStep;
+  status: JourneyStatus;
+  filled_keys: string[];
+  submission_id: number | null;
+  request_id: number | null;
+  request_no?: string;
+  started_kiosk: string;
+  last_kiosk: string;
+  consent_at: string | null;
+  expires_at: string;
+  created_at: string;
+  updated_at: string;
+  data?: Record<string, string>;
+  missing_fields?: string[];
+}
+
+/** Where and how the person acted; sent with every journey call. */
+export interface KioskMeta {
+  kiosk: string;
+  input_mode?: InputMode;
+}
+
 export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
-  constructor(status: number, body: ApiErrorBody) {
+  /** form field the error is about, when the API names one */
+  readonly field?: string;
+  constructor(status: number, body: ApiErrorBody & { field?: string }) {
     super(body.message);
     this.name = "ApiError";
     this.code = body.code;
     this.status = status;
+    this.field = body.field;
   }
 }
 
@@ -113,12 +170,12 @@ interface RequestOptions {
 
 /** Reads an error response into ApiError, tolerating non-JSON bodies. */
 async function toApiError(res: Response): Promise<ApiError> {
-  let body: ApiErrorBody = { code: `http_${res.status}`, message: res.statusText || "เกิดข้อผิดพลาด" };
+  let body: ApiErrorBody & { field?: string } = { code: `http_${res.status}`, message: res.statusText || "เกิดข้อผิดพลาด" };
   try {
     const parsed: unknown = await res.json();
     if (parsed && typeof parsed === "object" && "code" in parsed && "message" in parsed) {
-      const p = parsed as ApiErrorBody;
-      body = { code: String(p.code), message: String(p.message) };
+      const p = parsed as ApiErrorBody & { field?: unknown };
+      body = { code: String(p.code), message: String(p.message), ...(typeof p.field === "string" ? { field: p.field } : {}) };
     }
   } catch {
     /* body was not JSON: keep the HTTP status as the error */
@@ -215,6 +272,38 @@ export function createApiClient(options: ApiClientOptions = {}) {
       json<ServiceRequest>("/requests", { method: "POST", body: { submission_id: submissionId, service } }),
     listRequests: async () => items(await json<{ items?: ServiceRequest[] } | ServiceRequest[]>("/requests")),
     getRequest: (id: number | string) => json<ServiceRequest>(`/requests/${encodeURIComponent(String(id))}`),
+
+    /* kiosk: public */
+    searchHandbook: async (q: string, limit = 5, signal?: AbortSignal) =>
+      items(await json<{ items?: HandbookItem[] }>(
+        `/handbook/search?q=${encodeURIComponent(q)}&limit=${limit}`, { signal },
+      )),
+    getHandbook: (id: string) => json<HandbookItem>(`/handbook/${encodeURIComponent(id)}`),
+    /** Anonymous count only; never send what the person typed or said. */
+    kioskUsage: (kiosk: string, event: UsageEvent, category = "") =>
+      json<void>("/kiosk/usage", { method: "POST", body: { kiosk, event, category } }),
+
+    /* kiosk: signed-in journeys */
+    listJourneys: async () => items(await json<{ items?: Journey[] }>("/kiosk/journeys")),
+    getJourney: (id: number) => json<Journey>(`/kiosk/journeys/${id}`),
+    createJourney: (meta: KioskMeta, templateId: number, service: string, handbookId = "") =>
+      json<Journey>("/kiosk/journeys", {
+        method: "POST",
+        body: { ...meta, template_id: templateId, service, handbook_id: handbookId },
+      }),
+    updateJourney: (
+      id: number,
+      meta: KioskMeta,
+      change: { step?: JourneyStep; status?: "paused" | "active"; data?: Record<string, string> },
+    ) => json<Journey>(`/kiosk/journeys/${id}`, { method: "PATCH", body: { ...meta, ...change } }),
+    consentJourney: (id: number, meta: KioskMeta, method: "touch" | "voice" | "sign" | "volunteer_read") =>
+      json<Journey>(`/kiosk/journeys/${id}/consent`, { method: "POST", body: { ...meta, method } }),
+    journeyEvent: (id: number, meta: KioskMeta, event: JourneyClientEvent) =>
+      json<void>(`/kiosk/journeys/${id}/events`, { method: "POST", body: { ...meta, event } }),
+    submitJourney: (id: number, meta: KioskMeta) =>
+      json<Journey>(`/kiosk/journeys/${id}/submit`, { method: "POST", body: meta }),
+    discardJourney: (id: number, meta: KioskMeta) =>
+      json<Journey>(`/kiosk/journeys/${id}/discard`, { method: "POST", body: meta }),
 
     adminListRequests: async (status?: RequestStatus | "") =>
       items(await json<{ items?: ServiceRequest[] } | ServiceRequest[]>(
