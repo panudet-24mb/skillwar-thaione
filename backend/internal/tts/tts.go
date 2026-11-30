@@ -22,7 +22,7 @@ import (
 const (
 	DefaultBaseURL = "https://api.elevenlabs.io"
 	DefaultVoiceID = "cgSgspJ2msm6clMCkdW9"
-	DefaultModel   = "eleven_flash_v2_5"
+	DefaultModel   = "eleven_v3"
 	// MaxChars caps one request so a single call cannot spend many credits.
 	MaxChars = 600
 	// maxAudioBytes caps the upstream response (a 600-character clip is well under 1 MB).
@@ -122,7 +122,8 @@ func (c *Client) Speak(ctx context.Context, text string) ([]byte, bool, error) {
 }
 
 func (c *Client) fetch(ctx context.Context, text string) ([]byte, error) {
-	body, err := json.Marshal(map[string]string{"text": text, "model_id": c.model})
+	// language_code th forces Thai pronunciation; eleven_v3 supports Thai (flash v2.5 rejects th).
+	body, err := json.Marshal(map[string]string{"text": text, "model_id": c.model, "language_code": "th"})
 	if err != nil {
 		return nil, err
 	}

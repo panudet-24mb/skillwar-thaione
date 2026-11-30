@@ -62,7 +62,7 @@ func Load() (Config, error) {
 		KioskDataKey:    os.Getenv("KIOSK_DATA_KEY"),
 		ElevenLabsKey:   os.Getenv("ELEVENLABS_API_KEY"),
 		ElevenLabsVoice: getenv("ELEVENLABS_VOICE_ID", "cgSgspJ2msm6clMCkdW9"),
-		ElevenLabsModel: getenv("ELEVENLABS_MODEL", "eleven_flash_v2_5"),
+		ElevenLabsModel: getenv("ELEVENLABS_MODEL", "eleven_v3"),
 		TTSCacheDir:     getenv("TTS_CACHE_DIR", "data/tts"),
 	}
 	c.NationalIDSecret = getenv("NATIONAL_ID_SECRET", c.JWTSecret)

@@ -59,7 +59,7 @@ make dev                                 # postgres + cctv-ai + ocr + api + web 
 | `KIOSK_DATA_KEY` | hex 64 ตัว เข้ารหัสค่าที่กรอกในตู้ kiosk | ได้จาก `JWT_SECRET` (สำหรับพัฒนาเท่านั้น) |
 | `ELEVENLABS_API_KEY` | key ของ ElevenLabs สำหรับเสียงพูด `POST /tts` ใส่ใน `backend/.env` เท่านั้น ห้าม commit | ว่าง (= `/tts` ตอบ 503 และเว็บใช้เสียงของเบราว์เซอร์) |
 | `ELEVENLABS_VOICE_ID` | เสียงที่ใช้ | `cgSgspJ2msm6clMCkdW9` |
-| `ELEVENLABS_MODEL` | โมเดลเสียง | `eleven_flash_v2_5` |
+| `ELEVENLABS_MODEL` | โมเดลเสียง (ส่ง `language_code=th` ทุกครั้ง; `eleven_flash_v2_5` ไม่รองรับภาษาไทย) | `eleven_v3` |
 | `TTS_CACHE_DIR` | โฟลเดอร์เก็บเสียงที่สร้างแล้ว (`<sha256>.mp3`, ไม่อยู่ใน git) | `data/tts` |
 
 เว็บ (`web/.env.local`): `NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1`
