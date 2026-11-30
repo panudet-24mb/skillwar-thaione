@@ -101,8 +101,10 @@ export function useChat(options: UseChatOptions = {}) {
       if (!cancelled && restored.length) setMessages((cur) => [...restored, ...cur]);
     })();
     return () => {
+      // Only stop the history restore here. React dev StrictMode runs this
+      // cleanup right after mount, so aborting the in-flight chat stream here
+      // killed the first question sent from ?q= and left the reply stuck.
       cancelled = true;
-      abortRef.current?.abort();
     };
   }, []);
 
@@ -135,7 +137,10 @@ export function useChat(options: UseChatOptions = {}) {
       final = { ...final, error: errorMessage(err) };
       update(bot.id, (m) => ({ ...m, error: errorMessage(err) }));
     } finally {
-      if (!ctrl.signal.aborted) {
+      if (ctrl.signal.aborted) {
+        // superseded by a newer question or a reset: never leave this bubble spinning
+        update(bot.id, (m) => ({ ...m, streaming: false }));
+      } else {
         update(bot.id, (m) => ({ ...m, streaming: false }));
         setBusy(false);
         optsRef.current.onReply?.(final.error && !final.text ? final.error : final.text, final);
